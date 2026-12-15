@@ -37,6 +37,20 @@
         "augur.sandbox.spill_capability.ArtifactLakeSpillCapability",
         "test_posture_pruning_and_artifact_lake_spill"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-03-CONNECTORS",
+      "title": "Slice 3 — Capacities REST API 2.0 Dual-Plane Anchor Connector",
+      "artifact_digest": "abef42f6306b95df47482fcf46d7552386caa3065d1504d93a3a7ad899114b82",
+      "invariants": [
+        "INV-006 (augur.connectors.capacities.CapacitiesConnector): Capacities HTTP operations enforce clamped [1, 30]s timeouts, host-only vault token resolution, and zero DEL /object or DEL /block request methods.",
+        "INV-007 (augur.connectors.capacities.publish_dossier_to_capacities): Draft dossier publications record correlation-key watermarks in bedrock OperationalStatePort via optimistic CAS so retried publications return deduplicated receipts without creating duplicate Capacities objects."
+      ],
+      "contract_symbols": [
+        "augur.connectors.capacities.CapacitiesConnector",
+        "augur.connectors.capacities.publish_dossier_to_capacities",
+        "test_capacities_ingest_and_idempotent_draft_publish"
+      ]
     }
   ],
   "architectural_notes": [],
