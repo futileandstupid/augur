@@ -156,6 +156,56 @@
         "augur.domain.routing.classify_model_family",
         "test_connector_and_search_ports_and_domain_import_isolation"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-08-01-DOMAIN",
+      "title": "Permit 1 — Dot-Delimited Vendor Slugs and Fail-Closed Unknown Model Families",
+      "artifact_digest": "61def32b03af8d7a85e5564efd2b729b3f75004377c6f23cfb1240c43c1b9187",
+      "invariants": [
+        "INV-016 (augur.domain.routing.are_distinct_model_families): _infer_family_from_slug inspects both /- and .-delimited vendor and model tokens; classify_model_family preserves 'test' -> 'test' and returns 'unknown' whenever neither slug inference nor _DIRECT_PROVIDER_FAMILIES positively identifies a canonical vendor family; are_distinct_model_families and EpistemicDossier reject 'unknown' families."
+      ],
+      "contract_symbols": [
+        "augur.domain.routing.classify_model_family",
+        "augur.domain.routing.are_distinct_model_families",
+        "augur.domain.schemas.EpistemicDossier",
+        "test_opaque_hosting_aliases_and_bedrock_vendor_slug_routing"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-08-02-KERNEL",
+      "title": "Permit 2 — Async Loop DNS Resolution and 512 KiB Streamed Fetch Bounds",
+      "artifact_digest": "bac081842fe05c3c47fdf307fae5c7ce9e1be34094c5ceb7a545c3abed5fd647",
+      "invariants": [
+        "INV-017 (augur.kernel.search.HybridWebSearchAdapter): HybridWebSearchAdapter resolves DNS asynchronously via asyncio.get_running_loop().getaddrinfo inside the clamped wall-clock timeout across search and fetch paths, and reads HTTP response bodies via client.send(req, stream=True, follow_redirects=False) with aiter_bytes() capped at 524_288 bytes and response stream closure in finally."
+      ],
+      "contract_symbols": [
+        "augur.kernel.search.HybridWebSearchAdapter",
+        "test_async_dns_timeout_and_bounded_stream_reads"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-08-03-GATEWAY",
+      "title": "Permit 3 — CLI CasConflictError/RuntimeError Catch and Unsuppressed Sealer Rollback",
+      "artifact_digest": "0301fa21b48f49b8208d2de77e5a8d127e6c42a93ad799170d4ffd4833fac043",
+      "invariants": [
+        "INV-018 (augur.gateway.cli.run_augur_cli): run_augur_cli catches CasConflictError, RuntimeError, and TimeoutError alongside existing expected exceptions to return bounded exit code 1, and _rollback_blueprint_file surfaces rollback OSError instead of suppressing dual write + rollback failures."
+      ],
+      "contract_symbols": [
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.sealer.seal_augur_workspace",
+        "test_cli_cas_runtime_errors_and_dual_sealer_rollback_failure"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-08-04-SEAL",
+      "title": "Permit 4 — Refresh Workspace blueprint.json and dossier.json Occupancy Seal",
+      "artifact_digest": "0301fa21b48f49b8208d2de77e5a8d127e6c42a93ad799170d4ffd4833fac043",
+      "invariants": [
+        "INV-010 (test_seal_augur_workspace_writes_blueprint_and_dossier_atomically): seal_augur_workspace atomically writes refreshed blueprint.json and OCCUPANCY_SEALED dossier.json matching all 26 workspace units."
+      ],
+      "contract_symbols": [
+        "test_seal_augur_workspace_writes_blueprint_and_dossier_atomically"
+      ]
     }
   ],
   "architectural_notes": [],

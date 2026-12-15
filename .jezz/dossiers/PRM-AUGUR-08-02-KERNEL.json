@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-08-02-KERNEL",
+  "mandate_id": "MND-AUGUR-08-02-KERNEL",
+  "head_sha": "9e0600998cc1e9a451b03e20776ce7752bb479fa",
+  "red_attestation_digest": "sha256:db572b7500887f7836f3ad3f1577b91ab3f28164e228e78068219556e5271b5c",
+  "green_test_digest": "sha256:75429ee897e7bd7433b0daecf059ed39153dd4cb1b935a89e420513d2ba0f360",
+  "artifact_digest": "sha256:bac081842fe05c3c47fdf307fae5c7ce9e1be34094c5ceb7a545c3abed5fd647",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-08-02-KERNEL.json",
+  "contract_obligations_checked": 12,
+  "sealed_at_iso": "2026-12-15T18:17:19Z",
+  "receipt_seal": "sha256:2df3914cbac5cd7ae4bc94ddd362a88eaea28be13cc7a889db90865014035a7f"
+}

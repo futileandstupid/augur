@@ -111,11 +111,10 @@ def _rollback_blueprint_file(
     blueprint_path: ContainedPath,
     prior_bytes: bytes | None,
 ) -> None:
-    with contextlib.suppress(OSError):
-        if prior_bytes is None:
-            blueprint_path.resolved_path.unlink(missing_ok=True)
-        else:
-            _atomic_write_contained_bytes(blueprint_path, prior_bytes)
+    if prior_bytes is None:
+        blueprint_path.resolved_path.unlink(missing_ok=True)
+    else:
+        _atomic_write_contained_bytes(blueprint_path, prior_bytes)
 
 
 def _write_sealed_pair_transactional(
@@ -128,8 +127,15 @@ def _write_sealed_pair_transactional(
     atomic_write_contained_text(blueprint_path, blueprint_text)
     try:
         atomic_write_contained_text(dossier_path, dossier_text)
-    except BaseException:
-        _rollback_blueprint_file(blueprint_path, prior_bp_bytes)
+    except BaseException as primary_exc:
+        try:
+            _rollback_blueprint_file(blueprint_path, prior_bp_bytes)
+        except OSError as rollback_exc:
+            rollback_exc.add_note(
+                f"Blueprint rollback failed for '{blueprint_path.relative_posix}' "
+                f"after dossier write failure: {primary_exc}"
+            )
+            raise rollback_exc from primary_exc
         raise
 
 

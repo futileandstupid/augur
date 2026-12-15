@@ -15,7 +15,7 @@ from typing import Final
 import httpx
 import pytest
 from alloy.domain import ValidatedCoreEnvelope
-from bedrock.domain import parse_credential_vault_uri
+from bedrock.domain import CasConflictError, parse_credential_vault_uri
 from bedrock.index import LanceHybridIndex
 from bedrock.local import LocalCasArtifactLake, LocalSqliteStateStore
 from hypothesis import given, settings
@@ -30,6 +30,7 @@ from mcp.types import CallToolResult
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+import augur.gateway.sealer as sealer_mod
 from augur.connectors import CapacitiesConnector, CapacitiesConnectorConfig
 from augur.domain import (
     BoundConnectorCapability,
@@ -527,16 +528,18 @@ def test_sealer_containment_rollback_and_base_exception_cleanup(
 
 
 class _SlowConnector:
-    """ConnectorPort double simulating async hangs or blocked worker threads for CLI deadlines."""
+    """ConnectorPort double simulating async hangs, blocked threads, or injected CLI faults."""
 
     def __init__(
         self,
         connector_id: str,
         *,
         release_event: threading.Event | None = None,
+        injected_error: Exception | None = None,
     ) -> None:
         self._connector_id = connector_id
         self._release_event = release_event
+        self._injected_error = injected_error
 
     @property
     def connector_id(self) -> str:
@@ -559,11 +562,57 @@ class _SlowConnector:
 
     async def ingest_batch(self, *, limit: int = 50) -> tuple[ValidatedCoreEnvelope, ...]:
         _ = (limit, self._connector_id)
+        if self._injected_error is not None:
+            raise self._injected_error
         if self._release_event is not None:
             self._release_event.wait(timeout=5.0)
             return ()
         await asyncio.sleep(5.0)
         return ()
+
+
+def test_cli_cas_runtime_errors_and_dual_sealer_rollback_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CLI catches CasConflictError/RuntimeError/TimeoutError; sealer surfaces rollback OSError."""
+    for injected_exc in (
+        CasConflictError("optimistic CAS watermark conflict"),
+        RuntimeError("connector runtime state failure"),
+        TimeoutError("connector deadline exceeded"),
+    ):
+        fault_deps = AugurCliDependencies(
+            connectors=(_SlowConnector("faulty", injected_error=injected_exc),),
+        )
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        rc = run_augur_cli(
+            ("ingest", "--connector", "faulty", "--limit", "1"),
+            stdout=out_buf,
+            stderr=err_buf,
+            workspace_root=tmp_path,
+            deps=fault_deps,
+        )
+        assert rc == 1
+        assert str(injected_exc) in err_buf.getvalue()
+
+    ws_root = _stage_contained_workspace(tmp_path)
+    blocker = ws_root / "file_blocker"
+    blocker.write_text("not-a-directory", encoding="utf-8")
+    existing_bp = ws_root / "dual_fail_blueprint.json"
+    existing_bp.write_bytes(b'{"prior_snapshot": true}\n')
+
+    def _fail_rollback_write(_target: ContainedPath, _payload: bytes) -> None:
+        raise PermissionError("simulated blueprint rollback failure")
+
+    monkeypatch.setattr(sealer_mod, "_atomic_write_contained_bytes", _fail_rollback_write)
+    runner = _StubPassingGateRunner()
+    with pytest.raises(PermissionError, match="simulated blueprint rollback failure"):
+        seal_augur_workspace(
+            ws_root,
+            blueprint_rel="dual_fail_blueprint.json",
+            dossier_rel="file_blocker/dossier.json",
+            gate_runner=runner,
+        )
 
 
 def test_cli_sync_coro_deadline_enforces_wait_for(tmp_path: Path) -> None:

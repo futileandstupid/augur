@@ -33,7 +33,7 @@ from augur.domain.bounds import (
     clamp_monty_suspensions,
     posture_to_rank,
 )
-from augur.domain.routing import classify_model_family
+from augur.domain.routing import are_distinct_model_families, classify_model_family
 
 type CapabilityToolName = Annotated[
     str,
@@ -261,11 +261,11 @@ class EpistemicDossier(BaseModel):
     def _enforce_closure_and_cross_family_review(self) -> Self:
         synth_fam = classify_model_family(self.synthesizer_model)
         fals_fam = classify_model_family(self.falsifier_model)
-        if synth_fam == fals_fam:
+        if not are_distinct_model_families(self.synthesizer_model, self.falsifier_model):
             msg = (
                 "EpistemicDossier requires distinct model families between synthesizer "
                 f"('{self.synthesizer_model}' -> '{synth_fam}') and falsifier "
-                f"('{self.falsifier_model}' -> '{fals_fam}') (INV-003)."
+                f"('{self.falsifier_model}' -> '{fals_fam}') (INV-003, INV-016)."
             )
             raise ValueError(msg)
         by_uri = {art.artifact_uri: art for art in self.archived_artifacts}
