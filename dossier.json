@@ -1,0 +1,879 @@
+{
+  "mandate": {
+    "mandate_id": "MND-AUGUR-V010",
+    "title": "Augur General Research Kernel, Dual-Plane ConnectorPort, and Capacities v2 Connector",
+    "objective": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, and non-destructive Capacities REST API 2.0 connector.",
+    "invariants": [
+      {
+        "invariant_id": "INV-001",
+        "statement": "Session capability filtering admits a connector callable exclusively when callable_rank <= session_ceiling_rank across read_only (0), draft_only (1), and gated_write (2).",
+        "verification_symbol": "augur.domain.bounds.admits_callable_posture"
+      },
+      {
+        "invariant_id": "INV-002",
+        "statement": "Monty resource envelopes clamp heap memory into [4 MiB, 256 MiB], feed timeout into [50 ms, 30000 ms], recursion depth into [16, 256], and host suspensions into [1, 128] while enforcing ty static type-checking.",
+        "verification_symbol": "augur.domain.bounds.clamp_monty_memory_bytes"
+      },
+      {
+        "invariant_id": "INV-003",
+        "statement": "Every SynthesizedClaim in an EpistemicDossier links to at least one validated bedrock ProvenanceSpan and requires a distinct model family between primary synthesizer and falsification reviewer.",
+        "verification_symbol": "augur.domain.schemas.EpistemicDossier"
+      },
+      {
+        "invariant_id": "INV-004",
+        "statement": "Monty session construction prunes any connector callable exceeding session_ceiling_rank, wraps gated_write callables in ApprovalRequiredToolset, and enforces zero host credential leakage across external_lookup.",
+        "verification_symbol": "augur.sandbox.monty_firewall.build_posture_scoped_toolset"
+      },
+      {
+        "invariant_id": "INV-005",
+        "statement": "Oversized tool outputs exceeding the inline character threshold spill atomically to bedrock ArtifactLakePort and return verified SHA-256 URIs and bounded previews without creating unanchored local files.",
+        "verification_symbol": "augur.sandbox.spill_capability.ArtifactLakeSpillCapability"
+      },
+      {
+        "invariant_id": "INV-006",
+        "statement": "Capacities HTTP operations enforce clamped [1, 30]s timeouts, host-only vault token resolution, and zero DEL /object or DEL /block request methods.",
+        "verification_symbol": "augur.connectors.capacities.CapacitiesConnector"
+      },
+      {
+        "invariant_id": "INV-007",
+        "statement": "Draft dossier publications record correlation-key watermarks in bedrock OperationalStatePort via optimistic CAS so retried publications return deduplicated receipts without creating duplicate Capacities objects.",
+        "verification_symbol": "augur.connectors.capacities.publish_dossier_to_capacities"
+      },
+      {
+        "invariant_id": "INV-008",
+        "statement": "Every archived source document writes atomically to bedrock ArtifactLakePort and HybridIndexPort prior to synthesis, and final EpistemicDossier sealing fails closed if any cited ProvenanceSpan fails byte-range or SHA-256 verification.",
+        "verification_symbol": "augur.kernel.orchestrator.run_epistemic_research"
+      },
+      {
+        "invariant_id": "INV-009",
+        "statement": "Cross-family falsification audits execute within a bounded LoopBudget on a reviewer model family distinct from the synthesis model family.",
+        "verification_symbol": "augur.kernel.falsifier.verify_dossier_claims"
+      },
+      {
+        "invariant_id": "INV-010",
+        "statement": "The augur CLI defaults publish to dry-run preview unless --apply is passed, writes sealed blueprint.json and dossier.json atomically via sibling temp-file replacement, and exposes strictly READ_ONLY and DRAFT_ONLY MCP tools by default.",
+        "verification_symbol": "augur.gateway.cli.run_augur_cli"
+      }
+    ],
+    "write_scopes": [
+      {
+        "scope_id": "scope_augur_domain",
+        "owned_files": [
+          "src/augur/__init__.py",
+          "src/augur/domain/__init__.py",
+          "src/augur/domain/bounds.py",
+          "src/augur/domain/ports.py",
+          "src/augur/domain/routing.py",
+          "src/augur/domain/schemas.py",
+          "tests/test_bounds.py",
+          "tests/test_domain_contracts.py"
+        ],
+        "contract_symbols": [
+          "augur.domain.bounds.admits_callable_posture",
+          "augur.domain.bounds.clamp_http_timeout_sec",
+          "augur.domain.bounds.clamp_monty_memory_bytes",
+          "augur.domain.bounds.clamp_monty_duration_ms",
+          "augur.domain.bounds.clamp_monty_suspensions",
+          "augur.domain.routing.classify_model_family",
+          "augur.domain.schemas.EpistemicDossier",
+          "augur.domain.ports.ConnectorPort",
+          "augur.domain.ports.SearchProviderPort",
+          "test_admits_callable_posture_rank_order",
+          "test_epistemic_dossier_provenance_and_cross_family_invariants"
+        ],
+        "depends_on": []
+      },
+      {
+        "scope_id": "scope_augur_sandbox",
+        "owned_files": [
+          "src/augur/sandbox/__init__.py",
+          "src/augur/sandbox/monty_firewall.py",
+          "src/augur/sandbox/spill_capability.py",
+          "tests/test_sandbox_firewall.py"
+        ],
+        "contract_symbols": [
+          "augur.sandbox.monty_firewall.build_posture_scoped_toolset",
+          "augur.sandbox.spill_capability.ArtifactLakeSpillCapability",
+          "test_posture_pruning_and_artifact_lake_spill"
+        ],
+        "depends_on": [
+          "scope_augur_domain"
+        ]
+      },
+      {
+        "scope_id": "scope_augur_connectors",
+        "owned_files": [
+          "src/augur/connectors/__init__.py",
+          "src/augur/connectors/capacities.py",
+          "tests/test_capacities_connector.py"
+        ],
+        "contract_symbols": [
+          "augur.connectors.capacities.CapacitiesConnector",
+          "augur.connectors.capacities.publish_dossier_to_capacities",
+          "test_capacities_ingest_and_idempotent_draft_publish"
+        ],
+        "depends_on": [
+          "scope_augur_domain"
+        ]
+      },
+      {
+        "scope_id": "scope_augur_kernel",
+        "owned_files": [
+          "src/augur/kernel/__init__.py",
+          "src/augur/kernel/falsifier.py",
+          "src/augur/kernel/orchestrator.py",
+          "src/augur/kernel/providers.py",
+          "src/augur/kernel/search.py",
+          "tests/test_research_kernel.py"
+        ],
+        "contract_symbols": [
+          "augur.kernel.providers.resolve_runtime_research_model",
+          "augur.kernel.search.HybridWebSearchAdapter",
+          "augur.kernel.falsifier.verify_dossier_claims",
+          "augur.kernel.orchestrator.run_epistemic_research",
+          "test_research_orchestrator_provenance_and_falsification"
+        ],
+        "depends_on": [
+          "scope_augur_domain"
+        ]
+      },
+      {
+        "scope_id": "scope_augur_gateway",
+        "owned_files": [
+          "src/augur/gateway/__init__.py",
+          "src/augur/gateway/cli.py",
+          "src/augur/gateway/mcp_server.py",
+          "src/augur/gateway/sealer.py",
+          "tests/test_gateway_cli_and_mcp.py"
+        ],
+        "contract_symbols": [
+          "augur.gateway.cli.run_augur_cli",
+          "augur.gateway.mcp_server.build_augur_mcp_server",
+          "augur.gateway.sealer.seal_augur_workspace",
+          "test_augur_cli_dry_run_and_mcp_posture"
+        ],
+        "depends_on": [
+          "scope_augur_connectors",
+          "scope_augur_domain",
+          "scope_augur_kernel"
+        ]
+      }
+    ],
+    "required_dependencies": [],
+    "consultation_targets": [],
+    "out_of_scope": [],
+    "open_ambiguities": []
+  },
+  "permit": {
+    "permit_id": "PERMIT-AUGUR-V010",
+    "active_triggers": [
+      "constrained_domain",
+      "external_boundary",
+      "sensitive_context",
+      "universal",
+      "verification_suite"
+    ],
+    "bound_code_ids": [
+      "JBC-COG-001",
+      "JBC-COG-002",
+      "JBC-COG-003",
+      "JBC-COG-004",
+      "JBC-COG-005",
+      "JBC-COG-006",
+      "JBC-DBC-001",
+      "JBC-DBC-002",
+      "JBC-DBC-003",
+      "JBC-DBC-004",
+      "JBC-DBC-005",
+      "JBC-FLT-001",
+      "JBC-FLT-002",
+      "JBC-FLT-003",
+      "JBC-FLT-004",
+      "JBC-FLT-005",
+      "JBC-FLT-006",
+      "JBC-OBS-001",
+      "JBC-OBS-002",
+      "JBC-OBS-003",
+      "JBC-SEC-001",
+      "JBC-SEC-002",
+      "JBC-SEC-003",
+      "JBC-SEC-004",
+      "JBC-SEC-005",
+      "JBC-SEC-006",
+      "JBC-VRF-001",
+      "JBC-VRF-002",
+      "JBC-VRF-003",
+      "JBC-VRF-004",
+      "JBC-VRF-005",
+      "JBC-VRF-006"
+    ],
+    "variances": [],
+    "profile": "standard",
+    "thresholds": {
+      "max_cognitive_complexity": null,
+      "max_nesting_depth": null,
+      "max_parameter_count": null,
+      "max_statement_count": null
+    }
+  },
+  "behavior_graph": {
+    "name": "greenfield_contract_first",
+    "description": "Resolves under-specification via ELICIT, then enforces SPECIFY before SYNTHESIZE.",
+    "entry_id": "frame_initial",
+    "nodes": [
+      {
+        "id": "frame_initial",
+        "kind": "frame",
+        "label": "Detect underspecified domain invariants",
+        "rationale": ""
+      },
+      {
+        "id": "elicit_constraints",
+        "kind": "elicit",
+        "label": "Query user for domain boundary decisions",
+        "rationale": ""
+      },
+      {
+        "id": "reframe_resolved",
+        "kind": "frame",
+        "label": "Integrate resolved constraints into objective",
+        "rationale": ""
+      },
+      {
+        "id": "bind_design_codes",
+        "kind": "bind_codes",
+        "label": "Bind DbC and static typing building codes",
+        "rationale": ""
+      },
+      {
+        "id": "decompose_modules",
+        "kind": "decompose",
+        "label": "Partition module interfaces and write scopes",
+        "rationale": ""
+      },
+      {
+        "id": "checkpoint_repo",
+        "kind": "checkpoint",
+        "label": "Snapshot baseline repository state",
+        "rationale": ""
+      },
+      {
+        "id": "specify_contracts",
+        "kind": "specify",
+        "label": "Author Pydantic schemas and icontract invariants",
+        "rationale": ""
+      },
+      {
+        "id": "author_property_tests",
+        "kind": "instrument",
+        "label": "Author Hypothesis property test suite",
+        "rationale": ""
+      },
+      {
+        "id": "synthesize_module",
+        "kind": "synthesize",
+        "label": "Implement module against formal contracts",
+        "rationale": ""
+      },
+      {
+        "id": "verify_static_strict",
+        "kind": "verify_static",
+        "label": "Run strict mypy and ruff gates",
+        "rationale": ""
+      },
+      {
+        "id": "verify_properties",
+        "kind": "verify_dynamic",
+        "label": "Execute property and contract suite",
+        "rationale": ""
+      },
+      {
+        "id": "certify_module",
+        "kind": "certify",
+        "label": "Certify compliance and commit module",
+        "rationale": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "frame_initial",
+        "target": "elicit_constraints",
+        "condition": ""
+      },
+      {
+        "source": "elicit_constraints",
+        "target": "reframe_resolved",
+        "condition": ""
+      },
+      {
+        "source": "reframe_resolved",
+        "target": "bind_design_codes",
+        "condition": ""
+      },
+      {
+        "source": "bind_design_codes",
+        "target": "decompose_modules",
+        "condition": ""
+      },
+      {
+        "source": "decompose_modules",
+        "target": "checkpoint_repo",
+        "condition": ""
+      },
+      {
+        "source": "checkpoint_repo",
+        "target": "specify_contracts",
+        "condition": ""
+      },
+      {
+        "source": "specify_contracts",
+        "target": "author_property_tests",
+        "condition": ""
+      },
+      {
+        "source": "author_property_tests",
+        "target": "synthesize_module",
+        "condition": ""
+      },
+      {
+        "source": "synthesize_module",
+        "target": "verify_static_strict",
+        "condition": ""
+      },
+      {
+        "source": "verify_static_strict",
+        "target": "verify_properties",
+        "condition": ""
+      },
+      {
+        "source": "verify_properties",
+        "target": "certify_module",
+        "condition": ""
+      }
+    ]
+  },
+  "mutated_files": [
+    "src/augur/__init__.py",
+    "src/augur/connectors/__init__.py",
+    "src/augur/connectors/capacities.py",
+    "src/augur/domain/__init__.py",
+    "src/augur/domain/bounds.py",
+    "src/augur/domain/ports.py",
+    "src/augur/domain/routing.py",
+    "src/augur/domain/schemas.py",
+    "src/augur/gateway/__init__.py",
+    "src/augur/gateway/cli.py",
+    "src/augur/gateway/mcp_server.py",
+    "src/augur/gateway/sealer.py",
+    "src/augur/kernel/__init__.py",
+    "src/augur/kernel/falsifier.py",
+    "src/augur/kernel/orchestrator.py",
+    "src/augur/kernel/providers.py",
+    "src/augur/kernel/search.py",
+    "src/augur/sandbox/__init__.py",
+    "src/augur/sandbox/monty_firewall.py",
+    "src/augur/sandbox/spill_capability.py",
+    "tests/test_bounds.py",
+    "tests/test_capacities_connector.py",
+    "tests/test_domain_contracts.py",
+    "tests/test_gateway_cli_and_mcp.py",
+    "tests/test_research_kernel.py",
+    "tests/test_sandbox_firewall.py"
+  ],
+  "ratchet_scoped": false,
+  "require_smt_verification": true,
+  "target_blueprint": {
+  "schema_version": "1.3",
+  "title": "futileandstupid/augur",
+  "profile": "standard",
+  "rooms": [
+    {
+      "room_id": "augur",
+      "label": "augur",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "package_lobby",
+      "module_count": 1,
+      "max_modules": 35,
+      "public_symbol_count": 0,
+      "breaker_count": 0,
+      "topological_rank": 0,
+      "redline_status": "existing"
+    },
+    {
+      "room_id": "augur/connectors",
+      "label": "connectors",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 2,
+      "max_modules": 35,
+      "public_symbol_count": 11,
+      "breaker_count": 3,
+      "topological_rank": 1,
+      "redline_status": "existing"
+    },
+    {
+      "room_id": "augur/domain",
+      "label": "domain",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 5,
+      "max_modules": 35,
+      "public_symbol_count": 23,
+      "breaker_count": 19,
+      "topological_rank": 2,
+      "redline_status": "existing"
+    },
+    {
+      "room_id": "augur/gateway",
+      "label": "gateway",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 4,
+      "max_modules": 35,
+      "public_symbol_count": 12,
+      "breaker_count": 12,
+      "topological_rank": 0,
+      "redline_status": "existing"
+    },
+    {
+      "room_id": "augur/kernel",
+      "label": "kernel",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 5,
+      "max_modules": 35,
+      "public_symbol_count": 7,
+      "breaker_count": 6,
+      "topological_rank": 1,
+      "redline_status": "existing"
+    },
+    {
+      "room_id": "augur/sandbox",
+      "label": "sandbox",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 3,
+      "max_modules": 35,
+      "public_symbol_count": 4,
+      "breaker_count": 3,
+      "topological_rank": 0,
+      "redline_status": "existing"
+    }
+  ],
+  "walls": [
+    {
+      "wall_id": "wall:augur:envelope",
+      "room_id": "augur",
+      "adjacent_room_id": "",
+      "rating": "package_lobby",
+      "thickness_px": 1
+    },
+    {
+      "wall_id": "wall:augur/connectors:envelope",
+      "room_id": "augur/connectors",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/domain:envelope",
+      "room_id": "augur/domain",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/gateway:envelope",
+      "room_id": "augur/gateway",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/kernel:envelope",
+      "room_id": "augur/kernel",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/sandbox:envelope",
+      "room_id": "augur/sandbox",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur|augur/domain",
+      "room_id": "augur",
+      "adjacent_room_id": "augur/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/connectors|augur/domain",
+      "room_id": "augur/connectors",
+      "adjacent_room_id": "augur/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/connectors|augur/gateway",
+      "room_id": "augur/connectors",
+      "adjacent_room_id": "augur/gateway",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/domain|augur/gateway",
+      "room_id": "augur/domain",
+      "adjacent_room_id": "augur/gateway",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/gateway|augur/kernel",
+      "room_id": "augur/gateway",
+      "adjacent_room_id": "augur/kernel",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/domain|augur/kernel",
+      "room_id": "augur/domain",
+      "adjacent_room_id": "augur/kernel",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/domain|augur/sandbox",
+      "room_id": "augur/domain",
+      "adjacent_room_id": "augur/sandbox",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    }
+  ],
+  "port_pins":[{"pin_id":"augur::in:BoundConnectorCapability","room_id":"augur","symbol_name":"BoundConnectorCapability","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:BoundedHttpTimeoutSec","room_id":"augur","symbol_name":"BoundedHttpTimeoutSec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:BoundedIngestBatchLimit","room_id":"augur","symbol_name":"BoundedIngestBatchLimit","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:BoundedMontyDurationMs","room_id":"augur","symbol_name":"BoundedMontyDurationMs","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:BoundedMontyMemoryBytes","room_id":"augur","symbol_name":"BoundedMontyMemoryBytes","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:BoundedMontyRecursionDepth","room_id":"augur","symbol_name":"BoundedMontyRecursionDepth","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:BoundedMontySuspensions","room_id":"augur","symbol_name":"BoundedMontySuspensions","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:ClaimDisposition","room_id":"augur","symbol_name":"ClaimDisposition","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:ConnectorCapabilitySpec","room_id":"augur","symbol_name":"ConnectorCapabilitySpec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:ConnectorPort","room_id":"augur","symbol_name":"ConnectorPort","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:EpistemicDossier","room_id":"augur","symbol_name":"EpistemicDossier","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:FalsificationVerdict","room_id":"augur","symbol_name":"FalsificationVerdict","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:FetchedDocument","room_id":"augur","symbol_name":"FetchedDocument","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:MontyResourceEnvelope","room_id":"augur","symbol_name":"MontyResourceEnvelope","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:MutationPosture","room_id":"augur","symbol_name":"MutationPosture","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:MutationPostureRank","room_id":"augur","symbol_name":"MutationPostureRank","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:SearchProviderPort","room_id":"augur","symbol_name":"SearchProviderPort","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:SearchQuery","room_id":"augur","symbol_name":"SearchQuery","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:SearchResultItem","room_id":"augur","symbol_name":"SearchResultItem","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:SynthesizedClaim","room_id":"augur","symbol_name":"SynthesizedClaim","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:admits_callable_posture","room_id":"augur","symbol_name":"admits_callable_posture","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:are_distinct_model_families","room_id":"augur","symbol_name":"are_distinct_model_families","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:clamp_http_timeout_sec","room_id":"augur","symbol_name":"clamp_http_timeout_sec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:clamp_monty_duration_ms","room_id":"augur","symbol_name":"clamp_monty_duration_ms","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:clamp_monty_memory_bytes","room_id":"augur","symbol_name":"clamp_monty_memory_bytes","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:clamp_monty_recursion_depth","room_id":"augur","symbol_name":"clamp_monty_recursion_depth","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:clamp_monty_suspensions","room_id":"augur","symbol_name":"clamp_monty_suspensions","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:classify_model_family","room_id":"augur","symbol_name":"classify_model_family","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:is_antigravity_model_spec","room_id":"augur","symbol_name":"is_antigravity_model_spec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::in:posture_to_rank","room_id":"augur","symbol_name":"posture_to_rank","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:BoundedSearchLimit","room_id":"augur/connectors","symbol_name":"BoundedSearchLimit","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:CapacitiesConnector","room_id":"augur/connectors","symbol_name":"CapacitiesConnector","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:CapacitiesConnectorConfig","room_id":"augur/connectors","symbol_name":"CapacitiesConnectorConfig","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:CapacitiesDraftMode","room_id":"augur/connectors","symbol_name":"CapacitiesDraftMode","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:CapacitiesDraftPublishReceipt","room_id":"augur/connectors","symbol_name":"CapacitiesDraftPublishReceipt","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:CapacitiesJsonMap","room_id":"augur/connectors","symbol_name":"CapacitiesJsonMap","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:CapacitiesJsonValue","room_id":"augur/connectors","symbol_name":"CapacitiesJsonValue","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:CapacitiesObjectRecord","room_id":"augur/connectors","symbol_name":"CapacitiesObjectRecord","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::in:publish_dossier_to_capacities","room_id":"augur/connectors","symbol_name":"publish_dossier_to_capacities","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:AGY_LOOPBACK_PREFIX","room_id":"augur/domain","symbol_name":"AGY_LOOPBACK_PREFIX","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:BoundConnectorCapability","room_id":"augur/domain","symbol_name":"BoundConnectorCapability","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:BoundedHttpTimeoutSec","room_id":"augur/domain","symbol_name":"BoundedHttpTimeoutSec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:BoundedIngestBatchLimit","room_id":"augur/domain","symbol_name":"BoundedIngestBatchLimit","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:BoundedMontyDurationMs","room_id":"augur/domain","symbol_name":"BoundedMontyDurationMs","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:BoundedMontyMemoryBytes","room_id":"augur/domain","symbol_name":"BoundedMontyMemoryBytes","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:BoundedMontyRecursionDepth","room_id":"augur/domain","symbol_name":"BoundedMontyRecursionDepth","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:BoundedMontySuspensions","room_id":"augur/domain","symbol_name":"BoundedMontySuspensions","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:CapabilityToolName","room_id":"augur/domain","symbol_name":"CapabilityToolName","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:ClaimDisposition","room_id":"augur/domain","symbol_name":"ClaimDisposition","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:ConfidenceScore","room_id":"augur/domain","symbol_name":"ConfidenceScore","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:ConnectorCapabilitySpec","room_id":"augur/domain","symbol_name":"ConnectorCapabilitySpec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:ConnectorPort","room_id":"augur/domain","symbol_name":"ConnectorPort","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:EpistemicDossier","room_id":"augur/domain","symbol_name":"EpistemicDossier","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:FalsificationVerdict","room_id":"augur/domain","symbol_name":"FalsificationVerdict","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:FetchedDocument","room_id":"augur/domain","symbol_name":"FetchedDocument","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:HttpUrlStr","room_id":"augur/domain","symbol_name":"HttpUrlStr","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MAX_HTTP_TIMEOUT_SEC","room_id":"augur/domain","symbol_name":"MAX_HTTP_TIMEOUT_SEC","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MAX_MONTY_DURATION_MS","room_id":"augur/domain","symbol_name":"MAX_MONTY_DURATION_MS","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MAX_MONTY_MEMORY_BYTES","room_id":"augur/domain","symbol_name":"MAX_MONTY_MEMORY_BYTES","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MAX_MONTY_RECURSION_DEPTH","room_id":"augur/domain","symbol_name":"MAX_MONTY_RECURSION_DEPTH","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MAX_MONTY_SUSPENSIONS","room_id":"augur/domain","symbol_name":"MAX_MONTY_SUSPENSIONS","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MIN_HTTP_TIMEOUT_SEC","room_id":"augur/domain","symbol_name":"MIN_HTTP_TIMEOUT_SEC","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MIN_MONTY_DURATION_MS","room_id":"augur/domain","symbol_name":"MIN_MONTY_DURATION_MS","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MIN_MONTY_MEMORY_BYTES","room_id":"augur/domain","symbol_name":"MIN_MONTY_MEMORY_BYTES","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MIN_MONTY_RECURSION_DEPTH","room_id":"augur/domain","symbol_name":"MIN_MONTY_RECURSION_DEPTH","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MIN_MONTY_SUSPENSIONS","room_id":"augur/domain","symbol_name":"MIN_MONTY_SUSPENSIONS","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MontyResourceEnvelope","room_id":"augur/domain","symbol_name":"MontyResourceEnvelope","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MutationPosture","room_id":"augur/domain","symbol_name":"MutationPosture","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:MutationPostureRank","room_id":"augur/domain","symbol_name":"MutationPostureRank","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:SearchProviderPort","room_id":"augur/domain","symbol_name":"SearchProviderPort","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:SearchQuery","room_id":"augur/domain","symbol_name":"SearchQuery","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:SearchResultItem","room_id":"augur/domain","symbol_name":"SearchResultItem","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:SynthesizedClaim","room_id":"augur/domain","symbol_name":"SynthesizedClaim","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:admits_callable_posture","room_id":"augur/domain","symbol_name":"admits_callable_posture","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:are_distinct_model_families","room_id":"augur/domain","symbol_name":"are_distinct_model_families","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:clamp_http_timeout_sec","room_id":"augur/domain","symbol_name":"clamp_http_timeout_sec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:clamp_monty_duration_ms","room_id":"augur/domain","symbol_name":"clamp_monty_duration_ms","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:clamp_monty_memory_bytes","room_id":"augur/domain","symbol_name":"clamp_monty_memory_bytes","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:clamp_monty_recursion_depth","room_id":"augur/domain","symbol_name":"clamp_monty_recursion_depth","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:clamp_monty_suspensions","room_id":"augur/domain","symbol_name":"clamp_monty_suspensions","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:classify_model_family","room_id":"augur/domain","symbol_name":"classify_model_family","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:is_antigravity_model_spec","room_id":"augur/domain","symbol_name":"is_antigravity_model_spec","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/domain::in:posture_to_rank","room_id":"augur/domain","symbol_name":"posture_to_rank","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:AugurCliDependencies","room_id":"augur/gateway","symbol_name":"AugurCliDependencies","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:AugurMcpDependencies","room_id":"augur/gateway","symbol_name":"AugurMcpDependencies","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:CliExitCode","room_id":"augur/gateway","symbol_name":"CliExitCode","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:CliIngestReport","room_id":"augur/gateway","symbol_name":"CliIngestReport","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:CliPublishReport","room_id":"augur/gateway","symbol_name":"CliPublishReport","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:GuardedGateRunner","room_id":"augur/gateway","symbol_name":"GuardedGateRunner","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:GuardedMcpServer","room_id":"augur/gateway","symbol_name":"GuardedMcpServer","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:McpCapabilitiesReport","room_id":"augur/gateway","symbol_name":"McpCapabilitiesReport","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:McpConnectorIngestReport","room_id":"augur/gateway","symbol_name":"McpConnectorIngestReport","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:SealedArtifactText","room_id":"augur/gateway","symbol_name":"SealedArtifactText","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:atomic_write_contained_text","room_id":"augur/gateway","symbol_name":"atomic_write_contained_text","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:build_augur_mcp_server","room_id":"augur/gateway","symbol_name":"build_augur_mcp_server","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:main","room_id":"augur/gateway","symbol_name":"main","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:run_augur_cli","room_id":"augur/gateway","symbol_name":"run_augur_cli","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:run_augur_mcp_stdio","room_id":"augur/gateway","symbol_name":"run_augur_mcp_stdio","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::in:seal_augur_workspace","room_id":"augur/gateway","symbol_name":"seal_augur_workspace","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:BoundedAuditSteps","room_id":"augur/kernel","symbol_name":"BoundedAuditSteps","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:BoundedMaxSources","room_id":"augur/kernel","symbol_name":"BoundedMaxSources","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:ClaimAuditDecision","room_id":"augur/kernel","symbol_name":"ClaimAuditDecision","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:ClaimBatchSeq","room_id":"augur/kernel","symbol_name":"ClaimBatchSeq","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:DraftSynthesisOutput","room_id":"augur/kernel","symbol_name":"DraftSynthesisOutput","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:GuardedWebFetch","room_id":"augur/kernel","symbol_name":"GuardedWebFetch","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:GuardedWebSearch","room_id":"augur/kernel","symbol_name":"GuardedWebSearch","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:HybridWebSearchAdapter","room_id":"augur/kernel","symbol_name":"HybridWebSearchAdapter","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:PassageBatchSeq","room_id":"augur/kernel","symbol_name":"PassageBatchSeq","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:ResearchRunConfig","room_id":"augur/kernel","symbol_name":"ResearchRunConfig","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:SearchBackendFn","room_id":"augur/kernel","symbol_name":"SearchBackendFn","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:resolve_runtime_research_model","room_id":"augur/kernel","symbol_name":"resolve_runtime_research_model","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:run_epistemic_research","room_id":"augur/kernel","symbol_name":"run_epistemic_research","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::in:verify_dossier_claims","room_id":"augur/kernel","symbol_name":"verify_dossier_claims","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:ArtifactLakeSpillCapability","room_id":"augur/sandbox","symbol_name":"ArtifactLakeSpillCapability","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:BoundedInlineChars","room_id":"augur/sandbox","symbol_name":"BoundedInlineChars","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:CapabilitySeq","room_id":"augur/sandbox","symbol_name":"CapabilitySeq","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:GuardedArtifactLake","room_id":"augur/sandbox","symbol_name":"GuardedArtifactLake","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:GuardedCodeMode","room_id":"augur/sandbox","symbol_name":"GuardedCodeMode","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:GuardedToolset","room_id":"augur/sandbox","symbol_name":"GuardedToolset","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:JsonScalar","room_id":"augur/sandbox","symbol_name":"JsonScalar","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:MontyJsonValue","room_id":"augur/sandbox","symbol_name":"MontyJsonValue","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:build_monty_codemode","room_id":"augur/sandbox","symbol_name":"build_monty_codemode","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:build_posture_scoped_toolset","room_id":"augur/sandbox","symbol_name":"build_posture_scoped_toolset","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::in:sanitize_monty_boundary_value","room_id":"augur/sandbox","symbol_name":"sanitize_monty_boundary_value","direction":"inbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur::out:augur/domain","room_id":"augur","symbol_name":"out->augur/domain","direction":"outbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/connectors::out:augur/domain","room_id":"augur/connectors","symbol_name":"out->augur/domain","direction":"outbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::out:augur/connectors","room_id":"augur/gateway","symbol_name":"out->augur/connectors","direction":"outbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::out:augur/domain","room_id":"augur/gateway","symbol_name":"out->augur/domain","direction":"outbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/gateway::out:augur/kernel","room_id":"augur/gateway","symbol_name":"out->augur/kernel","direction":"outbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/kernel::out:augur/domain","room_id":"augur/kernel","symbol_name":"out->augur/domain","direction":"outbound_port","has_circuit_breaker":true,"redline_status":"existing"},{"pin_id":"augur/sandbox::out:augur/domain","room_id":"augur/sandbox","symbol_name":"out->augur/domain","direction":"outbound_port","has_circuit_breaker":true,"redline_status":"existing"}],"circuit_breakers":[{"breaker_id":"augur/connectors::cb:CapacitiesConnectorConfig","room_id":"augur/connectors","symbol_name":"CapacitiesConnectorConfig","guard_kind":"strict_schema"},{"breaker_id":"augur/connectors::cb:CapacitiesDraftPublishReceipt","room_id":"augur/connectors","symbol_name":"CapacitiesDraftPublishReceipt","guard_kind":"strict_schema"},{"breaker_id":"augur/connectors::cb:publish_dossier_to_capacities","room_id":"augur/connectors","symbol_name":"publish_dossier_to_capacities","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:BoundConnectorCapability","room_id":"augur/domain","symbol_name":"BoundConnectorCapability","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:ConnectorCapabilitySpec","room_id":"augur/domain","symbol_name":"ConnectorCapabilitySpec","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:EpistemicDossier","room_id":"augur/domain","symbol_name":"EpistemicDossier","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:FalsificationVerdict","room_id":"augur/domain","symbol_name":"FalsificationVerdict","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:FetchedDocument","room_id":"augur/domain","symbol_name":"FetchedDocument","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:MontyResourceEnvelope","room_id":"augur/domain","symbol_name":"MontyResourceEnvelope","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:SearchQuery","room_id":"augur/domain","symbol_name":"SearchQuery","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:SearchResultItem","room_id":"augur/domain","symbol_name":"SearchResultItem","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:SynthesizedClaim","room_id":"augur/domain","symbol_name":"SynthesizedClaim","guard_kind":"strict_schema"},{"breaker_id":"augur/domain::cb:admits_callable_posture","room_id":"augur/domain","symbol_name":"admits_callable_posture","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:are_distinct_model_families","room_id":"augur/domain","symbol_name":"are_distinct_model_families","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:clamp_http_timeout_sec","room_id":"augur/domain","symbol_name":"clamp_http_timeout_sec","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:clamp_monty_duration_ms","room_id":"augur/domain","symbol_name":"clamp_monty_duration_ms","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:clamp_monty_memory_bytes","room_id":"augur/domain","symbol_name":"clamp_monty_memory_bytes","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:clamp_monty_recursion_depth","room_id":"augur/domain","symbol_name":"clamp_monty_recursion_depth","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:clamp_monty_suspensions","room_id":"augur/domain","symbol_name":"clamp_monty_suspensions","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:classify_model_family","room_id":"augur/domain","symbol_name":"classify_model_family","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:is_antigravity_model_spec","room_id":"augur/domain","symbol_name":"is_antigravity_model_spec","guard_kind":"jezz_callable"},{"breaker_id":"augur/domain::cb:posture_to_rank","room_id":"augur/domain","symbol_name":"posture_to_rank","guard_kind":"jezz_callable"},{"breaker_id":"augur/gateway::cb:AugurCliDependencies","room_id":"augur/gateway","symbol_name":"AugurCliDependencies","guard_kind":"strict_schema"},{"breaker_id":"augur/gateway::cb:AugurMcpDependencies","room_id":"augur/gateway","symbol_name":"AugurMcpDependencies","guard_kind":"strict_schema"},{"breaker_id":"augur/gateway::cb:CliIngestReport","room_id":"augur/gateway","symbol_name":"CliIngestReport","guard_kind":"strict_schema"},{"breaker_id":"augur/gateway::cb:CliPublishReport","room_id":"augur/gateway","symbol_name":"CliPublishReport","guard_kind":"strict_schema"},{"breaker_id":"augur/gateway::cb:McpCapabilitiesReport","room_id":"augur/gateway","symbol_name":"McpCapabilitiesReport","guard_kind":"strict_schema"},{"breaker_id":"augur/gateway::cb:McpConnectorIngestReport","room_id":"augur/gateway","symbol_name":"McpConnectorIngestReport","guard_kind":"strict_schema"},{"breaker_id":"augur/gateway::cb:atomic_write_contained_text","room_id":"augur/gateway","symbol_name":"atomic_write_contained_text","guard_kind":"jezz_callable"},{"breaker_id":"augur/gateway::cb:build_augur_mcp_server","room_id":"augur/gateway","symbol_name":"build_augur_mcp_server","guard_kind":"jezz_callable"},{"breaker_id":"augur/gateway::cb:main","room_id":"augur/gateway","symbol_name":"main","guard_kind":"jezz_callable"},{"breaker_id":"augur/gateway::cb:run_augur_cli","room_id":"augur/gateway","symbol_name":"run_augur_cli","guard_kind":"jezz_callable"},{"breaker_id":"augur/gateway::cb:run_augur_mcp_stdio","room_id":"augur/gateway","symbol_name":"run_augur_mcp_stdio","guard_kind":"jezz_callable"},{"breaker_id":"augur/gateway::cb:seal_augur_workspace","room_id":"augur/gateway","symbol_name":"seal_augur_workspace","guard_kind":"jezz_callable"},{"breaker_id":"augur/kernel::cb:ClaimAuditDecision","room_id":"augur/kernel","symbol_name":"ClaimAuditDecision","guard_kind":"strict_schema"},{"breaker_id":"augur/kernel::cb:DraftSynthesisOutput","room_id":"augur/kernel","symbol_name":"DraftSynthesisOutput","guard_kind":"strict_schema"},{"breaker_id":"augur/kernel::cb:ResearchRunConfig","room_id":"augur/kernel","symbol_name":"ResearchRunConfig","guard_kind":"strict_schema"},{"breaker_id":"augur/kernel::cb:resolve_runtime_research_model","room_id":"augur/kernel","symbol_name":"resolve_runtime_research_model","guard_kind":"jezz_callable"},{"breaker_id":"augur/kernel::cb:run_epistemic_research","room_id":"augur/kernel","symbol_name":"run_epistemic_research","guard_kind":"jezz_callable"},{"breaker_id":"augur/kernel::cb:verify_dossier_claims","room_id":"augur/kernel","symbol_name":"verify_dossier_claims","guard_kind":"jezz_callable"},{"breaker_id":"augur/sandbox::cb:build_monty_codemode","room_id":"augur/sandbox","symbol_name":"build_monty_codemode","guard_kind":"jezz_callable"},{"breaker_id":"augur/sandbox::cb:build_posture_scoped_toolset","room_id":"augur/sandbox","symbol_name":"build_posture_scoped_toolset","guard_kind":"jezz_callable"},{"breaker_id":"augur/sandbox::cb:sanitize_monty_boundary_value","room_id":"augur/sandbox","symbol_name":"sanitize_monty_boundary_value","guard_kind":"jezz_callable"}],"buses":[{"bus_id":"augur->augur/domain","source_room":"augur","target_room":"augur/domain","port_symbols":[],"call_count":0,"has_breaker_guard":true,"redline_status":"existing"},{"bus_id":"augur/connectors->augur/domain","source_room":"augur/connectors","target_room":"augur/domain","port_symbols":["BoundConnectorCapability","ConnectorCapabilitySpec","clamp_http_timeout_sec"],"call_count":4,"has_breaker_guard":true,"redline_status":"existing"},{"bus_id":"augur/gateway->augur/connectors","source_room":"augur/gateway","target_room":"augur/connectors","port_symbols":["CapacitiesConnector","CapacitiesConnectorConfig","CapacitiesDraftMode","publish_dossier_to_capacities"],"call_count":5,"has_breaker_guard":true,"redline_status":"existing"},{"bus_id":"augur/gateway->augur/domain","source_room":"augur/gateway","target_room":"augur/domain","port_symbols":["MutationPosture","admits_callable_posture"],"call_count":2,"has_breaker_guard":true,"redline_status":"existing"},{"bus_id":"augur/gateway->augur/kernel","source_room":"augur/gateway","target_room":"augur/kernel","port_symbols":["HybridWebSearchAdapter","ResearchRunConfig","run_epistemic_research"],"call_count":6,"has_breaker_guard":true,"redline_status":"existing"},{"bus_id":"augur/kernel->augur/domain","source_room":"augur/kernel","target_room":"augur/domain","port_symbols":["ClaimDisposition","EpistemicDossier","FalsificationVerdict","FetchedDocument","SearchQuery","are_distinct_model_families","clamp_http_timeout_sec","classify_model_family","is_antigravity_model_spec"],"call_count":16,"has_breaker_guard":true,"redline_status":"existing"},{"bus_id":"augur/sandbox->augur/domain","source_room":"augur/sandbox","target_room":"augur/domain","port_symbols":["MontyResourceEnvelope","admits_callable_posture","posture_to_rank"],"call_count":3,"has_breaker_guard":true,"redline_status":"existing"}],"external_risers":[{"riser_id":"augur/connectors=>riser:external_package:alloy","room_id":"augur/connectors","kind":"external_package","target_name":"alloy","redline_status":"existing"},{"riser_id":"augur/connectors=>riser:external_package:bedrock","room_id":"augur/connectors","kind":"external_package","target_name":"bedrock","redline_status":"existing"},{"riser_id":"augur/connectors=>riser:external_package:jezz","room_id":"augur/connectors","kind":"external_package","target_name":"jezz","redline_status":"existing"},{"riser_id":"augur/connectors=>riser:external_package:pydantic","room_id":"augur/connectors","kind":"external_package","target_name":"pydantic","redline_status":"existing"},{"riser_id":"augur/connectors=>riser:network_io:httpx","room_id":"augur/connectors","kind":"network_io","target_name":"httpx","redline_status":"existing"},{"riser_id":"augur/domain=>riser:external_package:alloy","room_id":"augur/domain","kind":"external_package","target_name":"alloy","redline_status":"existing"},{"riser_id":"augur/domain=>riser:external_package:bedrock","room_id":"augur/domain","kind":"external_package","target_name":"bedrock","redline_status":"existing"},{"riser_id":"augur/domain=>riser:external_package:icontract","room_id":"augur/domain","kind":"external_package","target_name":"icontract","redline_status":"existing"},{"riser_id":"augur/domain=>riser:external_package:jezz","room_id":"augur/domain","kind":"external_package","target_name":"jezz","redline_status":"existing"},{"riser_id":"augur/domain=>riser:external_package:pydantic","room_id":"augur/domain","kind":"external_package","target_name":"pydantic","redline_status":"existing"},{"riser_id":"augur/gateway=>riser:external_package:alloy","room_id":"augur/gateway","kind":"external_package","target_name":"alloy","redline_status":"existing"},{"riser_id":"augur/gateway=>riser:external_package:bedrock","room_id":"augur/gateway","kind":"external_package","target_name":"bedrock","redline_status":"existing"},{"riser_id":"augur/gateway=>riser:external_package:jezz","room_id":"augur/gateway","kind":"external_package","target_name":"jezz","redline_status":"existing"},{"riser_id":"augur/gateway=>riser:external_package:mcp","room_id":"augur/gateway","kind":"external_package","target_name":"mcp","redline_status":"existing"},{"riser_id":"augur/gateway=>riser:external_package:pydantic","room_id":"augur/gateway","kind":"external_package","target_name":"pydantic","redline_status":"existing"},{"riser_id":"augur/gateway=>riser:network_io:httpx","room_id":"augur/gateway","kind":"network_io","target_name":"httpx","redline_status":"existing"},{"riser_id":"augur/kernel=>riser:external_package:bedrock","room_id":"augur/kernel","kind":"external_package","target_name":"bedrock","redline_status":"existing"},{"riser_id":"augur/kernel=>riser:external_package:jezz","room_id":"augur/kernel","kind":"external_package","target_name":"jezz","redline_status":"existing"},{"riser_id":"augur/kernel=>riser:external_package:pydantic","room_id":"augur/kernel","kind":"external_package","target_name":"pydantic","redline_status":"existing"},{"riser_id":"augur/kernel=>riser:external_package:pydantic_ai","room_id":"augur/kernel","kind":"external_package","target_name":"pydantic_ai","redline_status":"existing"},{"riser_id":"augur/kernel=>riser:network_io:httpx","room_id":"augur/kernel","kind":"network_io","target_name":"httpx","redline_status":"existing"},{"riser_id":"augur/sandbox=>riser:external_package:bedrock","room_id":"augur/sandbox","kind":"external_package","target_name":"bedrock","redline_status":"existing"},{"riser_id":"augur/sandbox=>riser:external_package:jezz","room_id":"augur/sandbox","kind":"external_package","target_name":"jezz","redline_status":"existing"},{"riser_id":"augur/sandbox=>riser:external_package:pydantic","room_id":"augur/sandbox","kind":"external_package","target_name":"pydantic","redline_status":"existing"},{"riser_id":"augur/sandbox=>riser:external_package:pydantic_ai","room_id":"augur/sandbox","kind":"external_package","target_name":"pydantic_ai","redline_status":"existing"},{"riser_id":"augur/sandbox=>riser:external_package:pydantic_ai_harness","room_id":"augur/sandbox","kind":"external_package","target_name":"pydantic_ai_harness","redline_status":"existing"}],"invariant_pins":[],"redlines":[],"netlist_digest":"sha256:4c2826084d67c11343e529a64a1a872e4e4c238e14420f04cc209c53f0ca722b"
+},
+  "inspection_report": {
+    "permit_id": "PERMIT-AUGUR-V010",
+    "ruling": "approved",
+    "auto_detected_triggers": [
+      "constrained_domain",
+      "external_boundary",
+      "universal",
+      "verification_suite"
+    ],
+    "effective_code_ids": [
+      "JBC-COG-001",
+      "JBC-COG-002",
+      "JBC-COG-003",
+      "JBC-COG-004",
+      "JBC-COG-005",
+      "JBC-COG-006",
+      "JBC-DBC-001",
+      "JBC-DBC-002",
+      "JBC-DBC-003",
+      "JBC-DBC-004",
+      "JBC-DBC-005",
+      "JBC-FLT-001",
+      "JBC-FLT-002",
+      "JBC-FLT-003",
+      "JBC-FLT-004",
+      "JBC-FLT-005",
+      "JBC-FLT-006",
+      "JBC-OBS-001",
+      "JBC-OBS-002",
+      "JBC-OBS-003",
+      "JBC-SEC-001",
+      "JBC-SEC-002",
+      "JBC-SEC-003",
+      "JBC-SEC-004",
+      "JBC-SEC-005",
+      "JBC-SEC-006",
+      "JBC-VRF-001",
+      "JBC-VRF-002",
+      "JBC-VRF-003",
+      "JBC-VRF-004",
+      "JBC-VRF-005",
+      "JBC-VRF-006"
+    ],
+    "section_verdicts": [
+      {
+        "code_id": "JBC-COG-001",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-COG-002",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-COG-003",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via module_graph: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-COG-004",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-COG-005",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-COG-006",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via module_graph: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-DBC-001",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-DBC-002",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-DBC-003",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-DBC-004",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-DBC-005",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-FLT-001",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-FLT-002",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-FLT-003",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-FLT-004",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-FLT-005",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-FLT-006",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-OBS-001",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-OBS-002",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-OBS-003",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-SEC-001",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-SEC-002",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-SEC-003",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-SEC-004",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-SEC-005",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-SEC-006",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-VRF-001",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-VRF-002",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via token_lexical: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-VRF-003",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via module_graph: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-VRF-004",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via token_lexical: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-VRF-005",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via gate_attestation: 0 violation(s), 0 waived."
+      },
+      {
+        "code_id": "JBC-VRF-006",
+        "passed": true,
+        "violation_count": 0,
+        "waived_count": 0,
+        "evidence_summary": "Inspected 26 unit(s) via gate_attestation: 0 violation(s), 0 waived."
+      }
+    ],
+    "findings": []
+  },
+  "certificate": {
+    "permit_id": "PERMIT-AUGUR-V010",
+    "ruling": "approved",
+    "cited_code_ids": [
+      "JBC-COG-001",
+      "JBC-COG-002",
+      "JBC-COG-003",
+      "JBC-COG-004",
+      "JBC-COG-005",
+      "JBC-COG-006",
+      "JBC-DBC-001",
+      "JBC-DBC-002",
+      "JBC-DBC-003",
+      "JBC-DBC-004",
+      "JBC-DBC-005",
+      "JBC-FLT-001",
+      "JBC-FLT-002",
+      "JBC-FLT-003",
+      "JBC-FLT-004",
+      "JBC-FLT-005",
+      "JBC-FLT-006",
+      "JBC-OBS-001",
+      "JBC-OBS-002",
+      "JBC-OBS-003",
+      "JBC-SEC-001",
+      "JBC-SEC-002",
+      "JBC-SEC-003",
+      "JBC-SEC-004",
+      "JBC-SEC-005",
+      "JBC-SEC-006",
+      "JBC-VRF-001",
+      "JBC-VRF-002",
+      "JBC-VRF-003",
+      "JBC-VRF-004",
+      "JBC-VRF-005",
+      "JBC-VRF-006"
+    ],
+    "exercised_variance_ids": [],
+    "artifact_digest": "a8babddbad86fdcdc402d5b3e1428cf6cb841600dd6f9d5ebb0b3d9cb18dd822",
+    "blueprint_netlist_digest": "sha256:4c2826084d67c11343e529a64a1a872e4e4c238e14420f04cc209c53f0ca722b",
+    "smt_proof_digest": "sha256:09964529eccb16b470483134be5eed1c659f73b3d8ed9e23b906782f8b5507dd",
+    "proved_deductive_count": 10,
+    "inspector_seal": "sha256:95301f031edf82729dd85da507c00b261ae5164c83b17aeb53d730ee554d5b0b"
+  }
+}
