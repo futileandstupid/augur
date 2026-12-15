@@ -457,7 +457,9 @@ async def test_connector_and_search_ports_and_domain_import_isolation() -> None:
     domain_dir = Path(__file__).resolve().parents[1] / "src" / "augur" / "domain"
     forbidden = {"pydantic_ai_harness", "httpx", "mcp", "subprocess", "socket"}
     for py_file in sorted(domain_dir.glob("*.py")):
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=py_file.name)
+        source_text = py_file.read_text(encoding="utf-8")
+        assert all(len(line) <= 100 for line in source_text.splitlines())
+        tree = ast.parse(source_text, filename=py_file.name)
         imported_roots = {
             node.module.split(".", maxsplit=1)[0]
             for node in ast.walk(tree)

@@ -1557,12 +1557,13 @@
         "FalsificationVerdict",
         "FetchedDocument",
         "SearchQuery",
+        "SearchResultItem",
         "are_distinct_model_families",
         "clamp_http_timeout_sec",
         "classify_model_family",
         "is_antigravity_model_spec"
       ],
-      "call_count": 16,
+      "call_count": 18,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },
@@ -1614,6 +1615,13 @@
       "room_id": "augur/connectors",
       "kind": "network_io",
       "target_name": "httpx",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/connectors=>riser:network_io:urllib",
+      "room_id": "augur/connectors",
+      "kind": "network_io",
+      "target_name": "urllib",
       "redline_status": "existing"
     },
     {
@@ -1729,6 +1737,20 @@
       "redline_status": "existing"
     },
     {
+      "riser_id": "augur/kernel=>riser:network_io:socket",
+      "room_id": "augur/kernel",
+      "kind": "network_io",
+      "target_name": "socket",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/kernel=>riser:network_io:urllib",
+      "room_id": "augur/kernel",
+      "kind": "network_io",
+      "target_name": "urllib",
+      "redline_status": "existing"
+    },
+    {
       "riser_id": "augur/sandbox=>riser:external_package:bedrock",
       "room_id": "augur/sandbox",
       "kind": "external_package",
@@ -1766,5 +1788,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:4c2826084d67c11343e529a64a1a872e4e4c238e14420f04cc209c53f0ca722b"
+  "netlist_digest": "sha256:77d3b47f2e20cdc2db4a70e9b7ae5c4aa63b9ab4a3365fd17e357fafb6405bb5"
 }

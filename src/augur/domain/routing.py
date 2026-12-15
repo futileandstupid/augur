@@ -97,7 +97,7 @@ def is_antigravity_model_spec(model_spec: IdentifierStr) -> bool:
 @jezz_callable
 @icontract.ensure(lambda result: len(result) >= 1)
 def classify_model_family(model_spec: IdentifierStr) -> IdentifierStr:
-    """Classify ``model_spec`` into its canonical vendor model family (INV-003, INV-009, INV-011)."""
+    """Classify ``model_spec`` into its canonical vendor family (INV-003, INV-009, INV-011)."""
     prefix, slug = _validate_model_spec(model_spec)
     inferred = _infer_family_from_slug(slug)
     if inferred is not None:

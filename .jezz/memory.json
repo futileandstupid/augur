@@ -144,6 +144,18 @@
       "contract_symbols": [
         "test_sealer_containment_rollback_and_base_exception_cleanup"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-01B-DOMAIN",
+      "title": "Permit 1B — Enforce 100-Char Line Ceiling Across augur.domain Sources",
+      "artifact_digest": "e4ebf9efb3fe9c0a3cd9f6f7ed1f2d8116bf1d62aac8af8ee58fdac9385e38b3",
+      "invariants": [
+        "INV-011 (augur.domain.routing.classify_model_family): _infer_family_from_slug(slug) executes prior to _DIRECT_PROVIDER_FAMILIES.get(normalized_prefix) and all augur.domain source lines stay within the 100-character Ruff E501 ceiling."
+      ],
+      "contract_symbols": [
+        "augur.domain.routing.classify_model_family",
+        "test_connector_and_search_ports_and_domain_import_isolation"
+      ]
     }
   ],
   "architectural_notes": [],
