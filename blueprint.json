@@ -17,6 +17,19 @@
       "redline_status": "existing"
     },
     {
+      "room_id": "augur/connectors",
+      "label": "connectors",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 2,
+      "max_modules": 35,
+      "public_symbol_count": 11,
+      "breaker_count": 3,
+      "topological_rank": 0,
+      "redline_status": "existing"
+    },
+    {
       "room_id": "augur/domain",
       "label": "domain",
       "member_id": ".",
@@ -52,6 +65,13 @@
       "thickness_px": 1
     },
     {
+      "wall_id": "wall:augur/connectors:envelope",
+      "room_id": "augur/connectors",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
       "wall_id": "wall:augur/domain:envelope",
       "room_id": "augur/domain",
       "adjacent_room_id": "",
@@ -68,6 +88,13 @@
     {
       "wall_id": "wall:augur|augur/domain",
       "room_id": "augur",
+      "adjacent_room_id": "augur/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/connectors|augur/domain",
+      "room_id": "augur/connectors",
       "adjacent_room_id": "augur/domain",
       "rating": "compartment_wall",
       "thickness_px": 2
@@ -317,6 +344,78 @@
       "pin_id": "augur::in:posture_to_rank",
       "room_id": "augur",
       "symbol_name": "posture_to_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:BoundedSearchLimit",
+      "room_id": "augur/connectors",
+      "symbol_name": "BoundedSearchLimit",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesConnector",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesConnector",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesConnectorConfig",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesConnectorConfig",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesDraftMode",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesDraftMode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesDraftPublishReceipt",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesDraftPublishReceipt",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesJsonMap",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesJsonMap",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesJsonValue",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesJsonValue",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesObjectRecord",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesObjectRecord",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:publish_dossier_to_capacities",
+      "room_id": "augur/connectors",
+      "symbol_name": "publish_dossier_to_capacities",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -770,6 +869,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/connectors::out:augur/domain",
+      "room_id": "augur/connectors",
+      "symbol_name": "out->augur/domain",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/sandbox::out:augur/domain",
       "room_id": "augur/sandbox",
       "symbol_name": "out->augur/domain",
@@ -779,6 +886,24 @@
     }
   ],
   "circuit_breakers": [
+    {
+      "breaker_id": "augur/connectors::cb:CapacitiesConnectorConfig",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesConnectorConfig",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:CapacitiesDraftPublishReceipt",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesDraftPublishReceipt",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:publish_dossier_to_capacities",
+      "room_id": "augur/connectors",
+      "symbol_name": "publish_dossier_to_capacities",
+      "guard_kind": "jezz_callable"
+    },
     {
       "breaker_id": "augur/domain::cb:BoundConnectorCapability",
       "room_id": "augur/domain",
@@ -923,6 +1048,19 @@
       "redline_status": "existing"
     },
     {
+      "bus_id": "augur/connectors->augur/domain",
+      "source_room": "augur/connectors",
+      "target_room": "augur/domain",
+      "port_symbols": [
+        "BoundConnectorCapability",
+        "ConnectorCapabilitySpec",
+        "clamp_http_timeout_sec"
+      ],
+      "call_count": 4,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
       "bus_id": "augur/sandbox->augur/domain",
       "source_room": "augur/sandbox",
       "target_room": "augur/domain",
@@ -937,6 +1075,41 @@
     }
   ],
   "external_risers": [
+    {
+      "riser_id": "augur/connectors=>riser:external_package:alloy",
+      "room_id": "augur/connectors",
+      "kind": "external_package",
+      "target_name": "alloy",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/connectors=>riser:external_package:bedrock",
+      "room_id": "augur/connectors",
+      "kind": "external_package",
+      "target_name": "bedrock",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/connectors=>riser:external_package:jezz",
+      "room_id": "augur/connectors",
+      "kind": "external_package",
+      "target_name": "jezz",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/connectors=>riser:external_package:pydantic",
+      "room_id": "augur/connectors",
+      "kind": "external_package",
+      "target_name": "pydantic",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/connectors=>riser:network_io:httpx",
+      "room_id": "augur/connectors",
+      "kind": "network_io",
+      "target_name": "httpx",
+      "redline_status": "existing"
+    },
     {
       "riser_id": "augur/domain=>riser:external_package:alloy",
       "room_id": "augur/domain",
@@ -1010,5 +1183,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:09675ea3d475c09c0aee82b9ae52822be452610dd34a7272f1db12294b97b99c"
+  "netlist_digest": "sha256:d5b466e61a039e624a9112cd537606e2ed7ef317b5d20190f56c7f9508a28cda"
 }
