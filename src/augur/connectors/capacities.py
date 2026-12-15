@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import re
 import time
+import urllib.parse
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Literal
@@ -30,6 +31,7 @@ from jezz.guards import (
     BoundedText,
     IdentifierStr,
     InstanceGuard,
+    LoopBudget,
     NonNegativeInt,
     PositiveInt,
     ShortText,
@@ -67,6 +69,7 @@ _PUBLISH_STATE_NAMESPACE: Final[str] = "capacities_v2_draft_watermarks"
 _SECRET_AUDIT_REASON: Final[str] = "augur Capacities REST API 2.0 host bearer resolution"
 _DEFAULT_INGEST_TIMESTAMP: Final[str] = "2026-12-15T00:00:00.000Z"
 _SLUG_CLEAN_RE: Final[re.Pattern[str]] = re.compile(r"[^A-Za-z0-9_-]+")
+_CAS_CLAIM_MAX_ATTEMPTS: Final[int] = 4
 
 
 class CapacitiesDraftMode(StrEnum):
@@ -159,14 +162,69 @@ class CapacitiesDraftPublishReceipt(BaseModel):
     cas_version: PositiveInt
 
 
+def _is_valid_object_id_segment(raw_id: str) -> bool:
+    if not raw_id or raw_id != raw_id.strip():
+        return False
+    if raw_id in {".", ".."} or "/" in raw_id or "\\" in raw_id:
+        return False
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_id):
+        return False
+    unquoted = urllib.parse.unquote(raw_id)
+    if unquoted in {".", ".."} or "/" in unquoted or "\\" in unquoted:
+        return False
+    return not any(ord(ch) < 32 or ord(ch) == 127 for ch in unquoted)
+
+
+def _validate_and_quote_object_id(raw_id: str) -> str:
+    if not _is_valid_object_id_segment(raw_id):
+        msg = f"Invalid Capacities object_id '{raw_id}': expected single non-dot URL path segment."
+        raise ValueError(msg)
+    return urllib.parse.quote(raw_id, safe="")
+
+
+def _validate_base_origin(base_url: str, *, allow_insecure_client: bool) -> httpx.URL:
+    base = httpx.URL(base_url.strip())
+    allowed_schemes = {"https", "http"} if allow_insecure_client else {"https"}
+    if base.scheme not in allowed_schemes or not base.host:
+        msg = (
+            "CapacitiesConnector requires an https:// base_url (unless an explicit "
+            f"http_client is injected), got '{base_url}'."
+        )
+        raise ValueError(msg)
+    if base.username or base.password:
+        msg = "CapacitiesConnector base_url forbids embedded userinfo credentials."
+        raise ValueError(msg)
+    return base
+
+
 def _build_endpoint_url(
     base_url: str,
     endpoint_path: str,
     query_params: Mapping[str, str] | None = None,
+    *,
+    allow_insecure_client: bool = False,
 ) -> httpx.URL:
-    joined = f"{base_url.rstrip('/')}/{endpoint_path.lstrip('/')}"
+    base = _validate_base_origin(base_url, allow_insecure_client=allow_insecure_client)
+    if (
+        not endpoint_path.startswith("/")
+        or endpoint_path.startswith("//")
+        or "\\" in endpoint_path
+        or "?" in endpoint_path
+        or "#" in endpoint_path
+    ):
+        msg = f"Invalid Capacities endpoint path '{endpoint_path}'."
+        raise ValueError(msg)
+    segments = [seg for seg in endpoint_path.split("/") if seg]
+    if any(seg in {".", ".."} for seg in segments):
+        msg = f"Dot-segment path traversal prohibited in endpoint path '{endpoint_path}'."
+        raise ValueError(msg)
+    joined = f"{str(base).rstrip('/')}/{endpoint_path.lstrip('/')}"
     url = httpx.URL(joined)
-    return url.copy_merge_params(query_params) if query_params else url
+    merged = url.copy_merge_params(query_params) if query_params else url
+    if (merged.scheme, merged.host, merged.port) != (base.scheme, base.host, base.port):
+        msg = f"Endpoint URL '{merged}' escaped configured Capacities origin '{base}'."
+        raise ValueError(msg)
+    return merged
 
 
 def _build_bearer_headers(
@@ -316,6 +374,75 @@ def _receipt_from_watermark(
     )
 
 
+def _inspect_persisted_watermark(
+    raw_payload: bytes,
+    correlation_key: str,
+    space_id: str,
+    version: int,
+) -> CapacitiesDraftPublishReceipt | None:
+    wm = _PersistedDraftWatermark.model_validate_json(raw_payload.decode("utf-8"))
+    if wm.status == "published":
+        return _receipt_from_watermark(
+            correlation_key,
+            space_id,
+            wm,
+            version,
+            deduplicated=True,
+        )
+    if wm.status == "in_flight":
+        msg = (
+            f"Concurrent publication for '{correlation_key}' is already in_flight "
+            f"(version={version}) (INV-012)."
+        )
+        raise CasConflictError(msg)
+    return None
+
+
+def _try_single_cas_claim(
+    state_store: OperationalStatePort,
+    correlation_key: str,
+    space_id: str,
+    in_flight_bytes: bytes,
+    now_ms: int,
+) -> tuple[int | None, CapacitiesDraftPublishReceipt | None]:
+    existing = state_store.get_state(_PUBLISH_STATE_NAMESPACE, correlation_key)
+    expected_version = 0
+    if existing is not None:
+        dedup = _inspect_persisted_watermark(
+            existing.payload_bytes,
+            correlation_key,
+            space_id,
+            existing.version,
+        )
+        if dedup is not None:
+            return None, dedup
+        expected_version = existing.version
+    claimed = state_store.put_state_cas(
+        _PUBLISH_STATE_NAMESPACE,
+        correlation_key,
+        in_flight_bytes,
+        expected_version=expected_version,
+        updated_at_epoch_ms=now_ms,
+    )
+    return claimed.version, None
+
+
+def _resolve_cas_conflict_dedup(
+    state_store: OperationalStatePort,
+    correlation_key: str,
+    space_id: str,
+) -> CapacitiesDraftPublishReceipt | None:
+    winner = state_store.get_state(_PUBLISH_STATE_NAMESPACE, correlation_key)
+    if winner is None:
+        return None
+    return _inspect_persisted_watermark(
+        winner.payload_bytes,
+        correlation_key,
+        space_id,
+        winner.version,
+    )
+
+
 def _claim_or_deduplicate_watermark(
     state_store: OperationalStatePort,
     correlation_key: str,
@@ -323,20 +450,6 @@ def _claim_or_deduplicate_watermark(
     endpoint: str,
     now_ms: int,
 ) -> tuple[int | None, CapacitiesDraftPublishReceipt | None]:
-    existing = state_store.get_state(_PUBLISH_STATE_NAMESPACE, correlation_key)
-    expected_version = 0
-    if existing is not None:
-        wm = _PersistedDraftWatermark.model_validate_json(existing.payload_bytes.decode("utf-8"))
-        if wm.status == "published":
-            return None, _receipt_from_watermark(
-                correlation_key,
-                space_id,
-                wm,
-                existing.version,
-                deduplicated=True,
-            )
-        expected_version = existing.version
-
     in_flight_bytes = (
         _PersistedDraftWatermark(
             status="in_flight",
@@ -346,29 +459,64 @@ def _claim_or_deduplicate_watermark(
         .model_dump_json()
         .encode("utf-8")
     )
-    try:
-        claimed = state_store.put_state_cas(
-            _PUBLISH_STATE_NAMESPACE,
-            correlation_key,
-            in_flight_bytes,
-            expected_version=expected_version,
-            updated_at_epoch_ms=now_ms,
-        )
-    except CasConflictError:
-        winner = state_store.get_state(_PUBLISH_STATE_NAMESPACE, correlation_key)
-        if winner is not None:
-            winner_wm = _PersistedDraftWatermark.model_validate_json(
-                winner.payload_bytes.decode("utf-8")
-            )
-            return None, _receipt_from_watermark(
+    budget = LoopBudget(max_steps=_CAS_CLAIM_MAX_ATTEMPTS)
+    attempt = 0
+    while attempt < _CAS_CLAIM_MAX_ATTEMPTS:
+        budget.tick()
+        attempt += 1
+        try:
+            return _try_single_cas_claim(
+                state_store,
                 correlation_key,
                 space_id,
-                winner_wm,
-                winner.version,
-                deduplicated=True,
+                in_flight_bytes,
+                now_ms,
             )
-        raise
-    return claimed.version, None
+        except CasConflictError:
+            dedup = _resolve_cas_conflict_dedup(state_store, correlation_key, space_id)
+            if dedup is not None:
+                return None, dedup
+            if attempt >= _CAS_CLAIM_MAX_ATTEMPTS:
+                raise
+    msg = f"Exhausted CAS retry budget claiming watermark '{correlation_key}'."
+    raise CasConflictError(msg)
+
+
+def _mark_watermark_failed(
+    state_store: OperationalStatePort,
+    correlation_key: str,
+    endpoint: str,
+    claimed_ver: int,
+    now_ms: int,
+) -> None:
+    failed_bytes = (
+        _PersistedDraftWatermark(
+            status="failed",
+            remote_object_id="failed",
+            endpoint_used=endpoint,
+        )
+        .model_dump_json()
+        .encode("utf-8")
+    )
+    with contextlib.suppress(CasConflictError):
+        state_store.put_state_cas(
+            _PUBLISH_STATE_NAMESPACE,
+            correlation_key,
+            failed_bytes,
+            expected_version=claimed_ver,
+            updated_at_epoch_ms=now_ms,
+        )
+
+
+def _extract_non_empty_str(
+    mapping: Mapping[str, CapacitiesJsonValue],
+    key: str,
+) -> str | None:
+    val = mapping.get(key)
+    if not isinstance(val, str):
+        return None
+    stripped = val.strip()
+    return stripped if stripped else None
 
 
 @jezz_callable
@@ -405,45 +553,30 @@ async def publish_dossier_to_capacities(
         return existing_receipt
 
     try:
+        target_url = _build_endpoint_url(
+            config.base_url,
+            endpoint,
+            allow_insecure_client=(http_client is not None),
+        )
         resp_map = await _dispatch_capacities_json(
             config,
             active_secrets,
             http_client,
             "POST",
-            _build_endpoint_url(config.base_url, endpoint),
+            target_url,
             json_body=payload,
         )
-    except httpx.HTTPError:
-        failed_bytes = (
-            _PersistedDraftWatermark(
-                status="failed",
-                remote_object_id="failed",
-                endpoint_used=endpoint,
-            )
-            .model_dump_json()
-            .encode("utf-8")
+        raw_id = _extract_non_empty_str(resp_map, "id")
+        remote_id = raw_id if raw_id is not None else f"draft-{dossier.dossier_id}"
+        published_wm = _PersistedDraftWatermark(
+            status="published",
+            remote_object_id=remote_id,
+            endpoint_used=endpoint,
         )
-        with contextlib.suppress(CasConflictError):
-            state_store.put_state_cas(
-                _PUBLISH_STATE_NAMESPACE,
-                correlation_key,
-                failed_bytes,
-                expected_version=claimed_ver,
-                updated_at_epoch_ms=now_ms,
-            )
+    except BaseException:
+        _mark_watermark_failed(state_store, correlation_key, endpoint, claimed_ver, now_ms)
         raise
 
-    raw_id = resp_map.get("id")
-    remote_id = (
-        raw_id.strip()
-        if isinstance(raw_id, str) and raw_id.strip()
-        else f"draft-{dossier.dossier_id}"
-    )
-    published_wm = _PersistedDraftWatermark(
-        status="published",
-        remote_object_id=remote_id,
-        endpoint_used=endpoint,
-    )
     sealed = state_store.put_state_cas(
         _PUBLISH_STATE_NAMESPACE,
         correlation_key,
@@ -471,14 +604,26 @@ def _normalize_raw_object_to_envelope(
     fallback_space_id: str,
     default_ts: str,
 ) -> ValidatedCoreEnvelope | None:
-    obj_id = str(raw_obj.get("id", "")).strip()
-    title = str(raw_obj.get("title", "")).strip()
-    if not obj_id or not title:
+    obj_id = _extract_non_empty_str(raw_obj, "id")
+    title = _extract_non_empty_str(raw_obj, "title")
+    if obj_id is None or title is None or not _is_valid_object_id_segment(obj_id):
         return None
-    space_id = str(raw_obj.get("spaceId", "")).strip() or fallback_space_id
-    structure_type = str(raw_obj.get("structureId") or raw_obj.get("type") or "object").strip()
-    excerpt = str(raw_obj.get("markdown") or raw_obj.get("snippet") or "")[:32_000]
-    raw_ts = str(raw_obj.get("lastUpdated") or raw_obj.get("updatedAt") or default_ts).strip()
+    space_id = _extract_non_empty_str(raw_obj, "spaceId") or fallback_space_id
+    structure_type = (
+        _extract_non_empty_str(raw_obj, "structureId")
+        or _extract_non_empty_str(raw_obj, "type")
+        or "object"
+    )
+    excerpt = (
+        _extract_non_empty_str(raw_obj, "markdown")
+        or _extract_non_empty_str(raw_obj, "snippet")
+        or ""
+    )[:32_000]
+    raw_ts = (
+        _extract_non_empty_str(raw_obj, "lastUpdated")
+        or _extract_non_empty_str(raw_obj, "updatedAt")
+        or default_ts
+    )
     wire_payload = encode_jcs_arbitrary(
         {
             "space_id": space_id,
@@ -581,6 +726,7 @@ class CapacitiesConnector:
         secrets = self._secret_provider
         store = self._state_store
         client = self._http_client
+        allow_insecure = client is not None
         specs = {s.name: s for s in self.capability_specs()}
 
         async def capacities_list_spaces() -> CapacitiesJsonMap:
@@ -589,7 +735,7 @@ class CapacitiesConnector:
                 secrets,
                 client,
                 "GET",
-                _build_endpoint_url(cfg.base_url, "/spaces"),
+                _build_endpoint_url(cfg.base_url, "/spaces", allow_insecure_client=allow_insecure),
             )
 
         async def capacities_search_objects(
@@ -606,18 +752,24 @@ class CapacitiesConnector:
                 secrets,
                 client,
                 "POST",
-                _build_endpoint_url(cfg.base_url, "/search"),
+                _build_endpoint_url(cfg.base_url, "/search", allow_insecure_client=allow_insecure),
                 json_body=body,
             )
 
         async def capacities_read_objects(object_ids: ObjectIdBatch) -> CapacitiesJsonMap:
-            params = {"spaceId": cfg.space_id, "ids": ",".join(object_ids)}
+            encoded_ids = [_validate_and_quote_object_id(oid) for oid in object_ids]
+            params = {"spaceId": cfg.space_id, "ids": ",".join(encoded_ids)}
             return await _dispatch_capacities_json(
                 cfg,
                 secrets,
                 client,
                 "GET",
-                _build_endpoint_url(cfg.base_url, "/objects", params),
+                _build_endpoint_url(
+                    cfg.base_url,
+                    "/objects",
+                    params,
+                    allow_insecure_client=allow_insecure,
+                ),
             )
 
         async def capacities_publish_draft(
@@ -638,6 +790,7 @@ class CapacitiesConnector:
             object_id: IdentifierStr,
             markdown_body: BoundedText,
         ) -> CapacitiesJsonMap:
+            encoded_id = _validate_and_quote_object_id(object_id)
             patch_body: CapacitiesJsonMap = {
                 "spaceId": cfg.space_id,
                 "mdText": markdown_body,
@@ -647,7 +800,11 @@ class CapacitiesConnector:
                 secrets,
                 client,
                 "PATCH",
-                _build_endpoint_url(cfg.base_url, f"/objects/{object_id}"),
+                _build_endpoint_url(
+                    cfg.base_url,
+                    f"/objects/{encoded_id}",
+                    allow_insecure_client=allow_insecure,
+                ),
                 json_body=patch_body,
             )
 
@@ -682,19 +839,20 @@ class CapacitiesConnector:
     ) -> tuple[ValidatedCoreEnvelope, ...]:
         """Execute Plane A ingestion (GET /spaces, POST /search, GET /objects) into Alloy Core."""
         cfg = self._config
+        allow_insecure = self._http_client is not None
         _ = await _dispatch_capacities_json(
             cfg,
             self._secret_provider,
             self._http_client,
             "GET",
-            _build_endpoint_url(cfg.base_url, "/spaces"),
+            _build_endpoint_url(cfg.base_url, "/spaces", allow_insecure_client=allow_insecure),
         )
         search_map = await _dispatch_capacities_json(
             cfg,
             self._secret_provider,
             self._http_client,
             "POST",
-            _build_endpoint_url(cfg.base_url, "/search"),
+            _build_endpoint_url(cfg.base_url, "/search", allow_insecure_client=allow_insecure),
             json_body={
                 "spaceId": cfg.space_id,
                 "searchTerm": cfg.default_search_term,
@@ -703,18 +861,27 @@ class CapacitiesConnector:
         )
         hits = _extract_dict_items(search_map.get("results"))
         candidate_ids = [
-            str(h.get("id", "")).strip() for h in hits if str(h.get("id", "")).strip()
+            cid
+            for h in hits
+            if (cid := _extract_non_empty_str(h, "id")) is not None
+            and _is_valid_object_id_segment(cid)
         ][:limit]
         if not candidate_ids:
             return ()
 
-        params = {"spaceId": cfg.space_id, "ids": ",".join(candidate_ids[:25])}
+        encoded_ids = [_validate_and_quote_object_id(cid) for cid in candidate_ids[:25]]
+        params = {"spaceId": cfg.space_id, "ids": ",".join(encoded_ids)}
         objects_map = await _dispatch_capacities_json(
             cfg,
             self._secret_provider,
             self._http_client,
             "GET",
-            _build_endpoint_url(cfg.base_url, "/objects", params),
+            _build_endpoint_url(
+                cfg.base_url,
+                "/objects",
+                params,
+                allow_insecure_client=allow_insecure,
+            ),
         )
         raw_objects = _extract_dict_items(objects_map.get("objects")) or hits
         envelopes: list[ValidatedCoreEnvelope] = []

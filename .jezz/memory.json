@@ -81,6 +81,69 @@
         "augur.gateway.sealer.seal_augur_workspace",
         "test_augur_cli_dry_run_and_mcp_posture"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-01-DOMAIN",
+      "title": "Permit 1 — Foreign-Hosted Vendor Slug Precedence in classify_model_family",
+      "artifact_digest": "0c3f8d025a2b2d6cfc0e05a4fffcaef2111635ec17bc661801ca1f79bae1263b",
+      "invariants": [
+        "INV-011 (augur.domain.routing.classify_model_family): _infer_family_from_slug(slug) executes prior to _DIRECT_PROVIDER_FAMILIES.get(normalized_prefix) so any model identifier whose slug identifies a known vendor classifies under the vendor family regardless of hosting prefix."
+      ],
+      "contract_symbols": [
+        "augur.domain.routing.classify_model_family",
+        "augur.domain.routing.are_distinct_model_families",
+        "test_foreign_hosted_model_family_classification"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-03-KERNEL",
+      "title": "Permit 3 — SSRF/Redirect Hop Hardening and Built-In Public-Web HTML Discovery Backend",
+      "artifact_digest": "df7558c81c4cf34955ff307bda99dbc92f02d0d1fffdd68a656b67e2c7333fb2",
+      "invariants": [
+        "INV-014 (augur.kernel.search.HybridWebSearchAdapter): When search_backend is None, HybridWebSearchAdapter.search() extracts validated direct query URLs or queries DuckDuckGo HTML Lite over the SSRF-guarded HTTP client rather than returning (), and _validate_http_target_url plus manual bounded redirect resolution (follow_redirects=False, max 5 hops via LoopBudget) reject non-global IPs, localhost/.local, obfuscated IP literals, and non-global DNS resolutions."
+      ],
+      "contract_symbols": [
+        "augur.kernel.search.HybridWebSearchAdapter",
+        "test_search_ssrf_and_redirect_hop_guards",
+        "test_default_html_discovery_backend_and_orchestrator"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-04-GATEWAY",
+      "title": "Permit 4 — CLI/Sealer ContainedPath Guards, Blueprint Rollback, and Non-Blocking Deadlines",
+      "artifact_digest": "25a2ac712a78ae20c1b7f09c04dc6735d02e3120f674a108980f6c7002735171",
+      "invariants": [
+        "INV-015 (augur.gateway.cli.run_augur_cli): output_dir and mcp --root resolve within workspace_root via ContainedPath, seal_augur_workspace restores or unlinks blueprint.json if dossier.json replacement fails while atomic_write_contained_text unlinks .tmp files across BaseException, and _run_coro_sync enforces asyncio.wait_for deadlines with shutdown(wait=False, cancel_futures=True)."
+      ],
+      "contract_symbols": [
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.sealer.seal_augur_workspace",
+        "augur.gateway.sealer.atomic_write_contained_text",
+        "test_sealer_containment_rollback_and_base_exception_cleanup",
+        "test_cli_coro_deadline_and_nonblocking_pool_shutdown"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-02-CONNECTORS",
+      "title": "Permit 2B — Ruff RUF043 and Formatting Alignment in Capacities Tests",
+      "artifact_digest": "dfc98eacd40693e0687644d6a1ea01df84fc4362483981aaad58f2d4e7caa324",
+      "invariants": [
+        "INV-013 (test_capacities_strict_wire_strings_and_path_origin_guards): Capacities wire extraction requires isinstance(val, str) with non-empty strip(), object IDs validate as single non-dot percent-encoded path segments, and _build_endpoint_url enforces https and origin matching."
+      ],
+      "contract_symbols": [
+        "test_capacities_strict_wire_strings_and_path_origin_guards"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-04B-GATEWAY",
+      "title": "Permit 4B — Ruff RUF043 Literal Match Pattern in Gateway Tests",
+      "artifact_digest": "b91c851516e45a91f418e381b0d94c1e0870560863cc8628b519e736fe7145eb",
+      "invariants": [
+        "INV-015 (test_sealer_containment_rollback_and_base_exception_cleanup): output_dir and mcp --root resolve within workspace_root via ContainedPath."
+      ],
+      "contract_symbols": [
+        "test_sealer_containment_rollback_and_base_exception_cleanup"
+      ]
     }
   ],
   "architectural_notes": [],

@@ -1,7 +1,9 @@
 """Verification suite for General Research Kernel, SearchProviderPort, and Falsification Lens."""
 
 import os
+import socket
 from pathlib import Path
+from typing import Final
 
 import httpx
 import pytest
@@ -38,11 +40,54 @@ from augur.kernel import (
     verify_dossier_claims,
 )
 
-_DOC_ALPHA_BODY = (
+_DOC_ALPHA_BODY: Final[str] = (
     "<html><head><title>Capacities Architecture</title></head><body>"
     "<p>Content-addressed provenance prevents unverified epistemic drift.</p></body></html>"
 )
-_DOC_BETA_BODY = "Cross-family claim falsification eliminates single-vendor blind spots."
+_DOC_BETA_BODY: Final[str] = (
+    "Cross-family claim falsification eliminates single-vendor blind spots."
+)
+_DDG_LITE_HTML: Final[str] = (
+    "<html><body>"
+    '<div class="result">'
+    '<a rel="nofollow" class="result__a" '
+    'href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.org%2Fprovenance&amp;rut=1">'
+    "Provenance <b>Architecture</b></a>"
+    '<a class="result__snippet" href="#">Content-addressed <b>SHA-256</b> spans.</a>'
+    "</div>"
+    '<div class="result">'
+    '<a class="result__a" href="http://127.0.0.1:8080/internal">Poisoned Loopback Hit</a>'
+    '<div class="result__snippet">Should be pruned by SSRF filter.</div>'
+    "</div>"
+    '<div class="result">'
+    '<a class="result__a" href="https://docs.example.org/falsification">'
+    "Cross-Family Falsification</a>"
+    '<div class="result__snippet">Independent vendor family audit.</div>'
+    "</div>"
+    "</body></html>"
+)
+_BLOCKED_SSRF_URLS: Final[tuple[str, ...]] = (
+    "http://localhost/admin",
+    "http://api.localhost:8080/v1",
+    "http://printer.local/status",
+    "http://metadata.google.internal/computeMetadata/v1/",
+    "http://127.0.0.1/secret",
+    "http://[::1]/secret",
+    "http://[::ffff:127.0.0.1]/secret",
+    "http://10.0.0.1/internal",
+    "http://172.16.5.4/internal",
+    "http://192.168.1.1/router",
+    "http://[fc00::1]/ula",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://[fe80::1]/link-local",
+    "http://224.0.0.1/multicast",
+    "http://0.0.0.0/unspec",
+    "http://240.0.0.1/reserved",
+    "http://2130706433/decimal-loopback",
+    "http://0x7f000001/hex-loopback",
+    "http://0177.0.0.1/octal-loopback",
+    "http://127.1/short-loopback",
+)
 
 
 def _build_search_and_http_fixture() -> tuple[HybridWebSearchAdapter, httpx.AsyncClient]:
@@ -62,6 +107,12 @@ def _build_search_and_http_fixture() -> tuple[HybridWebSearchAdapter, httpx.Asyn
         return items[: query.max_results]
 
     def _http_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "html.duckduckgo.com" and request.url.path == "/html/":
+            return httpx.Response(
+                200,
+                text=_DDG_LITE_HTML,
+                headers={"content-type": "text/html; charset=utf-8"},
+            )
         if request.url.path == "/provenance":
             return httpx.Response(
                 200,
@@ -291,6 +342,176 @@ async def test_falsifier_enforces_distinct_family_and_loop_budget() -> None:
         )
 
 
+def _build_redirect_test_transport(dispatched_urls: list[str]) -> httpx.MockTransport:
+    def _handler(request: httpx.Request) -> httpx.Response:
+        dispatched_urls.append(str(request.url))
+        path = request.url.path
+        if path == "/hop-1":
+            return httpx.Response(302, headers={"location": "/hop-2"})
+        if path == "/hop-2":
+            return httpx.Response(
+                301,
+                headers={"location": "https://public.verified.example/provenance"},
+            )
+        if path == "/provenance":
+            return httpx.Response(200, text=_DOC_ALPHA_BODY, headers={"content-type": "text/html"})
+        if path == "/redirect-ssrf":
+            return httpx.Response(
+                302,
+                headers={"location": "http://169.254.169.254/latest/meta-data/"},
+            )
+        if path.startswith("/loop-"):
+            idx = int(path.removeprefix("/loop-"))
+            return httpx.Response(302, headers={"location": f"/loop-{idx + 1}"})
+        return httpx.Response(404, text="not found")
+
+    return httpx.MockTransport(_handler)
+
+
+async def test_search_ssrf_and_redirect_hop_guards(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rejects non-global IP literals, DNS rebinding, SSRF redirects, and >5 redirect hops."""
+    dispatched_urls: list[str] = []
+
+    def _fake_getaddrinfo(
+        host: str,
+        port: object,
+        family: int = 0,
+        type: int = 0,
+        proto: int = 0,
+        flags: int = 0,
+    ) -> list[tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[str, int]]]:
+        _ = (family, type, proto, flags)
+        port_num = port if isinstance(port, int) else 443
+        if host == "rebind.attacker.example":
+            return [
+                (
+                    socket.AF_INET,
+                    socket.SOCK_STREAM,
+                    6,
+                    "",
+                    ("169.254.169.254", port_num),
+                )
+            ]
+        if host == "public.verified.example":
+            return [
+                (
+                    socket.AF_INET,
+                    socket.SOCK_STREAM,
+                    6,
+                    "",
+                    ("93.184.215.14", port_num),
+                )
+            ]
+        raise socket.gaierror(-2, f"unmapped host {host}")
+
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
+    uninjected = HybridWebSearchAdapter()
+    with pytest.raises(ValueError):
+        await uninjected.fetch("https://rebind.attacker.example/secret")
+    with pytest.raises(ValueError, match="DNS"):
+        await uninjected.fetch("https://unmapped.nonexistent.example/doc")
+
+    async with httpx.AsyncClient(
+        transport=_build_redirect_test_transport(dispatched_urls),
+    ) as client:
+        adapter = HybridWebSearchAdapter(http_client=client)
+        for bad_url in _BLOCKED_SSRF_URLS:
+            with pytest.raises(ValueError):
+                await adapter.fetch(bad_url)
+        with pytest.raises(ValueError):
+            await adapter.fetch("https://rebind.attacker.example/secret")
+        assert dispatched_urls == []
+
+        followed = await adapter.fetch("https://public.verified.example/hop-1")
+        assert followed.url == "https://public.verified.example/provenance"
+        assert "Content-addressed provenance" in followed.content_text
+
+        with pytest.raises(ValueError):
+            await adapter.fetch("https://public.verified.example/redirect-ssrf")
+        assert not any("169.254.169.254" in seen for seen in dispatched_urls)
+
+        with pytest.raises(ValueError, match="redirect"):
+            await adapter.fetch("https://public.verified.example/loop-0")
+
+
+async def test_default_html_discovery_backend_and_orchestrator(tmp_path: Path) -> None:
+    """Default search_backend=None discovers direct query URLs and DuckDuckGo HTML Lite hits."""
+    _, http_client = _build_search_and_http_fixture()
+    default_adapter = HybridWebSearchAdapter(http_client=http_client)
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "ddg_lake"))
+    index = LanceHybridIndex(
+        ContainedPath.from_parts(tmp_path, "ddg_lance"),
+        artifact_lake=lake,
+    )
+
+    def _synth_fn(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        hits = index.search_hybrid("ddg_ns", "provenance", top_k=5)
+        span = hits[0].passage.provenance
+        return _make_structured_output_call(
+            info,
+            {
+                "claims": [
+                    {
+                        "claim_id": "CLM-DDG-01",
+                        "statement": "Built-in HTML discovery archives verified public sources.",
+                        "confidence": 0.93,
+                        "provenance_spans": [
+                            {
+                                "artifact_uri": span.artifact_uri,
+                                "artifact_sha256": span.artifact_sha256,
+                                "start_byte": 0,
+                                "end_byte": min(20, span.end_byte),
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    def _falsifier_fn(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return _make_structured_output_call(
+            info,
+            {"outcome": "supported", "rationale": "Corroborated.", "contradicting_spans": []},
+        )
+
+    async with http_client:
+        direct_hits = await default_adapter.search(
+            SearchQuery(
+                query_text="Audit https://docs.example.org/provenance and http://127.0.0.1/skip",
+                max_results=5,
+            )
+        )
+        assert [h.url for h in direct_hits] == ["https://docs.example.org/provenance"]
+
+        ddg_hits = await default_adapter.search(
+            SearchQuery(query_text="provenance architecture", max_results=5)
+        )
+        assert [h.url for h in ddg_hits] == [
+            "https://docs.example.org/provenance",
+            "https://docs.example.org/falsification",
+        ]
+        assert ddg_hits[0].title == "Provenance Architecture"
+        assert "SHA-256" in ddg_hits[0].snippet
+
+        dossier = await run_epistemic_research(
+            ResearchRunConfig(
+                dossier_id="DOS-DDG-01",
+                query="provenance architecture",
+                synthesizer_model="google:gemini-3.8-flash",
+                falsifier_model="anthropic:claude-sonnet-4-6",
+                corpus_namespace="ddg_ns",
+                max_sources=2,
+            ),
+            search_provider=default_adapter,
+            artifact_lake=lake,
+            hybrid_index=index,
+            synthesizer_runtime_model=FunctionModel(_synth_fn),
+            falsifier_runtime_model=FunctionModel(_falsifier_fn),
+        )
+    assert len(dossier.archived_artifacts) == 2
+    assert dossier.claims[0].claim_id == "CLM-DDG-01"
+
+
 @settings(deadline=None, max_examples=12)
 @given(raw_timeout=st.integers(min_value=1, max_value=30))
 async def test_provider_resolution_and_web_capabilities(raw_timeout: int) -> None:
@@ -308,16 +529,18 @@ async def test_provider_resolution_and_web_capabilities(raw_timeout: int) -> Non
     assert direct_model.model_name == "claude-sonnet-4-6"
     assert dict(os.environ) == before_env
 
-    empty_adapter = HybridWebSearchAdapter()
-    assert await empty_adapter.search(SearchQuery(query_text="none")) == ()
+    _, mock_client = _build_search_and_http_fixture()
+    default_adapter = HybridWebSearchAdapter(http_client=mock_client)
     with pytest.raises(ValueError, match="http/https"):
-        await empty_adapter.fetch("ftp://invalid.example.org/file")
+        await default_adapter.fetch("ftp://invalid.example.org/file")
 
     adapter, client = _build_search_and_http_fixture()
     web_search_cap, web_fetch_cap = adapter.build_agent_capabilities(prefer_native=False)
     assert isinstance(web_search_cap, WebSearch)
     assert isinstance(web_fetch_cap, WebFetch)
-    async with client:
+    async with client, mock_client:
+        discovered = await default_adapter.search(SearchQuery(query_text="provenance"))
+        assert len(discovered) == 2
         doc: FetchedDocument = await adapter.fetch(
             "https://docs.example.org/provenance",
             timeout_sec=raw_timeout,

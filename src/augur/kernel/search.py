@@ -1,13 +1,16 @@
-"""Hybrid provider-native and pluggable HTTP SearchProviderPort adapter."""
+"""Hybrid provider-native and built-in HTML SearchProviderPort adapter with SSRF guards."""
 
 import asyncio
 import html
+import ipaddress
 import re
+import socket
+import urllib.parse
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Annotated, Final
 
 import httpx
-from jezz.guards import IdentifierStr, InstanceGuard, ShortText, jezz_callable
+from jezz.guards import IdentifierStr, InstanceGuard, LoopBudget, ShortText, jezz_callable
 from pydantic_ai.capabilities import WebFetch, WebSearch
 
 from augur.domain import (
@@ -29,17 +32,148 @@ _TITLE_EXTRACT_RE: Final[re.Pattern[str]] = re.compile(
     r"<title[^>]*>(.*?)</title>",
     flags=re.IGNORECASE | re.DOTALL,
 )
+_ANCHOR_ELEMENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"<a\b([^>]*)>(.*?)</a>",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_SNIPPET_ELEMENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"<(?:a|div|td|span)\b[^>]*\bclass\s*=\s*[\"'][^\"']*"
+    r"\b(?:result__snippet|result-snippet)\b[^\"']*[\"'][^>]*>(.*?)</(?:a|div|td|span)>",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_HREF_ATTR_RE: Final[re.Pattern[str]] = re.compile(
+    r'\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
+    flags=re.IGNORECASE,
+)
+_CLASS_ATTR_RE: Final[re.Pattern[str]] = re.compile(
+    r'\bclass\s*=\s*(?:"([^"]*)"|\'([^\']*)\')',
+    flags=re.IGNORECASE,
+)
 _WHITESPACE_RE: Final[re.Pattern[str]] = re.compile(r"\s+")
+_DIRECT_URL_RE: Final[re.Pattern[str]] = re.compile(r"https?://[^\s<>\"')\]]+")
+_OBFUSCATED_IP_LABEL_RE: Final[re.Pattern[str]] = re.compile(r"^(?:0x[0-9a-f]+|[0-9]+)$")
+_FORBIDDEN_HOST_SUFFIXES: Final[tuple[str, ...]] = (".localhost", ".local", ".internal")
+_REDIRECT_STATUS_CODES: Final[frozenset[int]] = frozenset({301, 302, 303, 307, 308})
+_MAX_REDIRECT_HOPS: Final[int] = 5
 _MAX_FETCHED_TEXT_CHARS: Final[int] = 60_000
+_DDG_HTML_LITE_ENDPOINT: Final[str] = "https://html.duckduckgo.com/html/"
 
 
-def _validate_http_target_url(raw_url: str) -> httpx.URL:
+def _is_public_single_ip(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return (
+        addr.is_global
+        and not addr.is_loopback
+        and not addr.is_private
+        and not addr.is_link_local
+        and not addr.is_multicast
+        and not addr.is_unspecified
+        and not addr.is_reserved
+    )
+
+
+def _is_public_global_ip(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None and not _is_public_single_ip(addr.ipv4_mapped):
+            return False
+        if addr.sixtofour is not None and not _is_public_single_ip(addr.sixtofour):
+            return False
+        if addr.teredo is not None:
+            server_ip, client_ip = addr.teredo
+            if not (_is_public_single_ip(server_ip) and _is_public_single_ip(client_ip)):
+                return False
+    return _is_public_single_ip(addr)
+
+
+def _assert_valid_hostname_or_ip_literal(raw_host: str, raw_url: str) -> tuple[str, bool]:
+    if "%" in raw_host:
+        msg = f"Refusing zone-scoped or malformed host in '{raw_url}' (INV-014)."
+        raise ValueError(msg)
+    norm_host = raw_host.rstrip(".").lower()
+    if not norm_host or any(ord(ch) <= 32 or ord(ch) == 127 for ch in norm_host):
+        msg = f"Refusing empty or control-character host in '{raw_url}'."
+        raise ValueError(msg)
+    if norm_host == "localhost" or norm_host.endswith(_FORBIDDEN_HOST_SUFFIXES):
+        msg = f"Refusing non-public hostname '{norm_host}' in '{raw_url}' (INV-014)."
+        raise ValueError(msg)
+    try:
+        addr = ipaddress.ip_address(norm_host)
+    except ValueError:
+        labels = norm_host.split(".")
+        has_bad_label = (
+            any(not lbl for lbl in labels)
+            or all(_OBFUSCATED_IP_LABEL_RE.fullmatch(lbl) is not None for lbl in labels)
+            or _OBFUSCATED_IP_LABEL_RE.fullmatch(labels[-1]) is not None
+        )
+        if has_bad_label:
+            msg = f"Refusing obfuscated IP literal or numeric host '{norm_host}' in '{raw_url}'."
+            raise ValueError(msg) from None
+        return norm_host, False
+    if not _is_public_global_ip(addr):
+        msg = f"Refusing non-global IP literal '{addr}' in '{raw_url}' (INV-014)."
+        raise ValueError(msg)
+    return norm_host, True
+
+
+def _assert_dns_resolves_to_global_ips(
+    norm_host: str,
+    port: int,
+    raw_url: str,
+    *,
+    require_resolvable_dns: bool,
+) -> None:
+    try:
+        infos = socket.getaddrinfo(norm_host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        if require_resolvable_dns:
+            msg = f"DNS resolution failed for host '{norm_host}' in '{raw_url}': {exc}"
+            raise ValueError(msg) from exc
+        return
+    if not infos:
+        msg = f"DNS resolution returned zero addresses for host '{norm_host}' in '{raw_url}'."
+        raise ValueError(msg)
+    for _family, _socktype, _proto, _canon, sockaddr in infos:
+        raw_ip = str(sockaddr[0]).split("%", maxsplit=1)[0]
+        resolved_addr = ipaddress.ip_address(raw_ip)
+        if not _is_public_global_ip(resolved_addr):
+            msg = (
+                f"Refusing URL '{raw_url}': host '{norm_host}' resolved to non-global IP "
+                f"'{resolved_addr}' (INV-014)."
+            )
+            raise ValueError(msg)
+
+
+def _validate_http_target_url(
+    raw_url: str,
+    *,
+    require_resolvable_dns: bool = True,
+) -> httpx.URL:
     cleaned = raw_url.strip()
-    parsed = httpx.URL(cleaned)
+    try:
+        parsed = httpx.URL(cleaned)
+    except httpx.InvalidURL as exc:
+        msg = f"HybridWebSearchAdapter requires valid http/https URL, got '{raw_url}'."
+        raise ValueError(msg) from exc
     if parsed.scheme not in {"http", "https"} or not parsed.host:
         msg = f"HybridWebSearchAdapter requires absolute http/https URL, got '{raw_url}'."
         raise ValueError(msg)
+    if parsed.username or parsed.password:
+        msg = f"Refusing embedded userinfo credentials in target URL '{raw_url}'."
+        raise ValueError(msg)
+    norm_host, is_ip_literal = _assert_valid_hostname_or_ip_literal(parsed.host, raw_url)
+    if not is_ip_literal:
+        effective_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        _assert_dns_resolves_to_global_ips(
+            norm_host,
+            effective_port,
+            raw_url,
+            require_resolvable_dns=require_resolvable_dns,
+        )
     return parsed
+
+
+def _clean_html_fragment(fragment: str) -> str:
+    without_tags = _TAG_STRIP_RE.sub(" ", fragment)
+    return _WHITESPACE_RE.sub(" ", html.unescape(without_tags)).strip()
 
 
 def _normalize_fetched_body(
@@ -54,15 +188,53 @@ def _normalize_fetched_body(
         return fallback_url[:512], clean_plain, media_type
 
     title_match = _TITLE_EXTRACT_RE.search(raw_text)
-    extracted_title = (
-        _WHITESPACE_RE.sub(" ", html.unescape(title_match.group(1))).strip()[:512]
-        if title_match is not None
-        else ""
-    )
-    without_tags = _TAG_STRIP_RE.sub(" ", raw_text)
-    normalized = _WHITESPACE_RE.sub(" ", html.unescape(without_tags)).strip()
-    bounded_text = normalized[:_MAX_FETCHED_TEXT_CHARS] or fallback_url
+    extracted_title = _clean_html_fragment(title_match.group(1))[:512] if title_match else ""
+    bounded_text = _clean_html_fragment(raw_text)[:_MAX_FETCHED_TEXT_CHARS] or fallback_url
     return (extracted_title or fallback_url[:512]), bounded_text, "text/plain"
+
+
+async def _send_validated_get(
+    client: httpx.AsyncClient,
+    initial_url: httpx.URL,
+    *,
+    user_agent: str,
+    clamped_timeout: int,
+    require_resolvable_dns: bool,
+) -> tuple[httpx.URL, httpx.Response]:
+    current_url = initial_url
+    hop_budget = LoopBudget(max_steps=_MAX_REDIRECT_HOPS + 1)
+    hops_followed = 0
+    while hops_followed <= _MAX_REDIRECT_HOPS:
+        hop_budget.tick()
+        req = client.build_request(
+            "GET",
+            current_url,
+            headers={
+                "User-Agent": user_agent,
+                "Accept": "text/html, text/plain;q=0.9, */*;q=0.5",
+            },
+            timeout=float(clamped_timeout),
+        )
+        async with asyncio.timeout(float(clamped_timeout)):
+            resp = await client.send(req, follow_redirects=False)
+        if resp.status_code not in _REDIRECT_STATUS_CODES:
+            resp.raise_for_status()
+            return current_url, resp
+        location = resp.headers.get("location", "").strip()
+        if not location:
+            msg = f"Redirect ({resp.status_code}) from '{current_url}' omitted Location header."
+            raise ValueError(msg)
+        if hops_followed >= _MAX_REDIRECT_HOPS:
+            msg = f"Exceeded maximum redirect hops ({_MAX_REDIRECT_HOPS}) from '{initial_url}'."
+            raise ValueError(msg)
+        hops_followed += 1
+        resolved_next = str(current_url.join(location))
+        current_url = _validate_http_target_url(
+            resolved_next,
+            require_resolvable_dns=require_resolvable_dns,
+        )
+    msg = f"Exceeded maximum redirect hops ({_MAX_REDIRECT_HOPS}) from '{initial_url}'."
+    raise ValueError(msg)
 
 
 async def _fetch_via_client(
@@ -70,23 +242,165 @@ async def _fetch_via_client(
     target_url: httpx.URL,
     user_agent: str,
     clamped_timeout: int,
+    *,
+    require_resolvable_dns: bool,
 ) -> FetchedDocument:
-    req = client.build_request(
-        "GET",
+    final_url, resp = await _send_validated_get(
+        client,
         target_url,
-        headers={"User-Agent": user_agent, "Accept": "text/html, text/plain;q=0.9, */*;q=0.5"},
-        timeout=float(clamped_timeout),
+        user_agent=user_agent,
+        clamped_timeout=clamped_timeout,
+        require_resolvable_dns=require_resolvable_dns,
     )
-    async with asyncio.timeout(float(clamped_timeout)):
-        resp = await client.send(req)
-    resp.raise_for_status()
     ct_header = resp.headers.get("content-type", "text/plain")
-    title, text_body, norm_media = _normalize_fetched_body(resp.text, ct_header, str(target_url))
+    title, text_body, norm_media = _normalize_fetched_body(resp.text, ct_header, str(final_url))
     return FetchedDocument(
-        url=str(target_url),
+        url=str(final_url),
         title=title,
         content_text=text_body,
         media_type=norm_media,
+    )
+
+
+def _extract_attr_match(pattern: re.Pattern[str], attrs_str: str) -> str:
+    found = pattern.search(attrs_str)
+    if found is None:
+        return ""
+    for group_val in found.groups():
+        if group_val is not None:
+            return group_val
+    return ""
+
+
+def _extract_ddg_candidates(raw_html: str) -> list[tuple[str, str, str]]:
+    anchors = list(_ANCHOR_ELEMENT_RE.finditer(raw_html))
+    primary: list[tuple[str, str, str]] = []
+    fallback: list[tuple[str, str, str]] = []
+    for idx, anchor in enumerate(anchors):
+        attrs_str = anchor.group(1)
+        href = _extract_attr_match(_HREF_ATTR_RE, attrs_str)
+        if not href:
+            continue
+        classes = set(_extract_attr_match(_CLASS_ATTR_RE, attrs_str).split())
+        title = _clean_html_fragment(anchor.group(2))
+        if bool(classes & {"result__a", "result-link"}):
+            next_pos = anchors[idx + 1].start() if idx + 1 < len(anchors) else len(raw_html)
+            win_end = min(len(raw_html), max(next_pos + 1024, anchor.end() + 2048))
+            snip_window = raw_html[anchor.end() : win_end]
+            snip_match = _SNIPPET_ELEMENT_RE.search(snip_window)
+            snippet = _clean_html_fragment(snip_match.group(1)) if snip_match is not None else ""
+            primary.append((href, title, snippet))
+        else:
+            fallback.append((href, title, ""))
+    return primary if primary else fallback
+
+
+def _unwrap_duckduckgo_href(raw_href: str) -> str | None:
+    href = html.unescape(raw_href).strip()
+    if not href:
+        return None
+    if href.startswith("//"):
+        href = f"https:{href}"
+    elif href.startswith("/"):
+        href = f"https://html.duckduckgo.com{href}"
+    parsed = urllib.parse.urlsplit(href)
+    if parsed.query:
+        uddg_vals = urllib.parse.parse_qs(parsed.query).get("uddg")
+        if uddg_vals and uddg_vals[0].strip():
+            return uddg_vals[0].strip()
+    host = (parsed.hostname or "").lower()
+    if host == "duckduckgo.com" or host.endswith(".duckduckgo.com"):
+        return None
+    return href
+
+
+def _extract_direct_query_items(
+    query: SearchQuery,
+    *,
+    require_resolvable_dns: bool,
+) -> tuple[SearchResultItem, ...]:
+    seen_urls: set[str] = set()
+    items: list[SearchResultItem] = []
+    for raw_match in _DIRECT_URL_RE.findall(query.query_text):
+        trimmed = raw_match.rstrip(".,;:!?")
+        try:
+            validated = _validate_http_target_url(
+                trimmed,
+                require_resolvable_dns=require_resolvable_dns,
+            )
+        except ValueError:
+            continue
+        url_str = str(validated)
+        if url_str in seen_urls:
+            continue
+        seen_urls.add(url_str)
+        items.append(
+            SearchResultItem(
+                url=url_str,
+                title=url_str[:512],
+                snippet=f"Direct URL extracted from query: {query.query_text[:256]}",
+            )
+        )
+        if len(items) >= query.max_results:
+            break
+    return tuple(items)
+
+
+def _parse_duckduckgo_html_results(
+    raw_html: str,
+    max_results: int,
+    *,
+    require_resolvable_dns: bool,
+) -> tuple[SearchResultItem, ...]:
+    seen_urls: set[str] = set()
+    items: list[SearchResultItem] = []
+    for raw_href, raw_title, raw_snippet in _extract_ddg_candidates(raw_html):
+        unwrapped = _unwrap_duckduckgo_href(raw_href)
+        if unwrapped is None:
+            continue
+        try:
+            validated = _validate_http_target_url(
+                unwrapped,
+                require_resolvable_dns=require_resolvable_dns,
+            )
+        except ValueError:
+            continue
+        url_str = str(validated)
+        if url_str in seen_urls:
+            continue
+        seen_urls.add(url_str)
+        clean_title = (raw_title.strip() or url_str)[:512]
+        clean_snippet = raw_snippet.strip()[:4_000]
+        items.append(SearchResultItem(url=url_str, title=clean_title, snippet=clean_snippet))
+        if len(items) >= max_results:
+            break
+    return tuple(items)
+
+
+async def _discover_via_duckduckgo_html(
+    client: httpx.AsyncClient,
+    query: SearchQuery,
+    *,
+    user_agent: str,
+    clamped_timeout: int,
+    require_resolvable_dns: bool,
+) -> tuple[SearchResultItem, ...]:
+    ddg_base = _validate_http_target_url(
+        _DDG_HTML_LITE_ENDPOINT,
+        require_resolvable_dns=require_resolvable_dns,
+    )
+    ddg_url = ddg_base.copy_merge_params({"q": query.query_text})
+    _final_url, resp = await _send_validated_get(
+        client,
+        ddg_url,
+        user_agent=user_agent,
+        clamped_timeout=clamped_timeout,
+        require_resolvable_dns=require_resolvable_dns,
+    )
+    return _parse_duckduckgo_html_results(
+        resp.text,
+        query.max_results,
+        require_resolvable_dns=require_resolvable_dns,
     )
 
 
@@ -109,13 +423,36 @@ class HybridWebSearchAdapter:
 
     @jezz_callable
     async def search(self, query: SearchQuery) -> tuple[SearchResultItem, ...]:
-        """Execute bounded discovery against the configured async search backend."""
+        """Execute bounded discovery via custom backend, direct URLs, or DuckDuckGo HTML Lite."""
         effective_timeout = clamp_http_timeout_sec(query.timeout_sec or self._default_timeout_sec)
-        if self._search_backend is None:
-            return ()
-        async with asyncio.timeout(float(effective_timeout)):
-            raw_items = await self._search_backend(query)
-        return tuple(raw_items)[: query.max_results]
+        if self._search_backend is not None:
+            async with asyncio.timeout(float(effective_timeout)):
+                raw_items = await self._search_backend(query)
+            return tuple(raw_items)[: query.max_results]
+
+        require_dns = self._http_client is None
+        direct_items = _extract_direct_query_items(query, require_resolvable_dns=require_dns)
+        if direct_items:
+            return direct_items
+        if self._http_client is not None:
+            return await _discover_via_duckduckgo_html(
+                self._http_client,
+                query,
+                user_agent=self._user_agent,
+                clamped_timeout=effective_timeout,
+                require_resolvable_dns=False,
+            )
+        async with httpx.AsyncClient(
+            timeout=float(effective_timeout),
+            follow_redirects=False,
+        ) as owned_client:
+            return await _discover_via_duckduckgo_html(
+                owned_client,
+                query,
+                user_agent=self._user_agent,
+                clamped_timeout=effective_timeout,
+                require_resolvable_dns=True,
+            )
 
     @jezz_callable
     async def fetch(
@@ -124,21 +461,29 @@ class HybridWebSearchAdapter:
         *,
         timeout_sec: BoundedHttpTimeoutSec = 15,
     ) -> FetchedDocument:
-        """Fetch and sanitize ``url`` within a clamped [1, 30]s wall-clock timeout."""
+        """Fetch and sanitize ``url`` within [1, 30]s across <= 5 SSRF-validated redirect hops."""
         clamped = clamp_http_timeout_sec(timeout_sec or self._default_timeout_sec)
-        target_url = _validate_http_target_url(url)
+        require_dns = self._http_client is None
+        target_url = _validate_http_target_url(url, require_resolvable_dns=require_dns)
         if self._http_client is not None:
             return await _fetch_via_client(
                 self._http_client,
                 target_url,
                 self._user_agent,
                 clamped,
+                require_resolvable_dns=False,
             )
         async with httpx.AsyncClient(
             timeout=float(clamped),
-            follow_redirects=True,
+            follow_redirects=False,
         ) as owned_client:
-            return await _fetch_via_client(owned_client, target_url, self._user_agent, clamped)
+            return await _fetch_via_client(
+                owned_client,
+                target_url,
+                self._user_agent,
+                clamped,
+                require_resolvable_dns=True,
+            )
 
     @jezz_callable
     def build_agent_capabilities(

@@ -1,10 +1,11 @@
-"""Verification suite for Capacities REST API 2.0 Dual-Plane Connector (INV-006, INV-007)."""
+"""Verification suite for Capacities REST API 2.0 Dual-Plane Connector (INV-006..013)."""
 
+import asyncio
 import inspect
 import json
 from collections.abc import Awaitable
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 import httpx
 import pytest
@@ -21,6 +22,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from jezz.guards import ContainedPath
 from jezz.secrets import EnvVarSecretProvider
+from pydantic import ValidationError
 
 from augur.connectors import (
     CapacitiesConnector,
@@ -68,7 +70,7 @@ _STATIC_ROUTES: Final[dict[tuple[str, str], dict[str, object]]] = {
 }
 
 
-def _make_sample_dossier() -> EpistemicDossier:
+def _make_sample_dossier(dossier_id: str = "DOS-CAP-01") -> EpistemicDossier:
     evidence_bytes = b"Capacities API v2 enforces non-destructive markdown draft creation."
     sha = compute_sha256_hex(evidence_bytes)
     uri = f"cas://sha256/{sha}"
@@ -97,7 +99,7 @@ def _make_sample_dossier() -> EpistemicDossier:
         rationale="Archived bytes directly corroborate non-destructive draft support.",
     )
     return EpistemicDossier(
-        dossier_id="DOS-CAP-01",
+        dossier_id=dossier_id,
         query="Capacities REST API 2.0 draft posture",
         synthesizer_model="google:gemini-3.8-flash",
         falsifier_model="anthropic:claude-sonnet-4-6",
@@ -297,12 +299,21 @@ async def test_capacities_structural_omission_of_delete_and_bound_capabilities(
         assert not any(method == "DELETE" for method, _, _ in recorded)
 
 
-class _RacingStateStore:
-    """Simulated OperationalStatePort raising CasConflictError on initial claim."""
+class _ConfigurableRacingStateStore:
+    """Simulated OperationalStatePort injecting N concurrent CAS conflicts with a chosen status."""
 
-    def __init__(self, inner: LocalSqliteStateStore) -> None:
+    def __init__(
+        self,
+        inner: LocalSqliteStateStore,
+        *,
+        winner_status: Literal["published", "in_flight", "failed"] = "published",
+        remote_object_id: str = "winner-obj-999",
+        conflict_budget: int = 1,
+    ) -> None:
         self._inner = inner
-        self._raced = False
+        self._winner_status = winner_status
+        self._remote_object_id = remote_object_id
+        self._conflicts_remaining = conflict_budget
 
     def get_state(self, namespace: str, state_key: str) -> VersionedStateRecord | None:
         return self._inner.get_state(namespace, state_key)
@@ -317,12 +328,14 @@ class _RacingStateStore:
         updated_at_epoch_ms: int,
         spill_artifact_uri: str | None = None,
     ) -> VersionedStateRecord:
-        if not self._raced:
-            self._raced = True
+        if self._conflicts_remaining > 0:
+            self._conflicts_remaining -= 1
+            existing = self._inner.get_state(namespace, state_key)
+            base_ver = existing.version if existing is not None else 0
             winner_json = json.dumps(
                 {
-                    "status": "published",
-                    "remote_object_id": "winner-obj-999",
+                    "status": self._winner_status,
+                    "remote_object_id": self._remote_object_id,
                     "endpoint_used": "/object/markdown",
                 }
             ).encode("utf-8")
@@ -330,7 +343,7 @@ class _RacingStateStore:
                 namespace,
                 state_key,
                 winner_json,
-                expected_version=0,
+                expected_version=base_ver,
                 updated_at_epoch_ms=updated_at_epoch_ms,
                 spill_artifact_uri=spill_artifact_uri,
             )
@@ -346,7 +359,7 @@ class _RacingStateStore:
         )
 
     def list_namespace_keys(self, namespace: str, *, limit: int = 100) -> tuple[str, ...]:
-        self._raced = bool(self._raced)
+        _ = self._conflicts_remaining
         return self._inner.list_namespace_keys(namespace, limit=limit)
 
 
@@ -356,7 +369,7 @@ async def test_capacities_cas_race_returns_deduplicated_winner(tmp_path: Path) -
     transport = _build_mock_capacities_transport(recorded)
     secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
     base_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "race.db"))
-    racing_store = _RacingStateStore(base_store)
+    racing_store = _ConfigurableRacingStateStore(base_store)
     cfg = CapacitiesConnectorConfig(
         space_id="space-alpha",
         credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
@@ -373,6 +386,238 @@ async def test_capacities_cas_race_returns_deduplicated_winner(tmp_path: Path) -
     assert receipt.deduplicated is True
     assert receipt.remote_object_id == "winner-obj-999"
     assert recorded == []
+
+
+async def _assert_non_http_failures_roll_back_in_flight_watermark(
+    tmp_path: Path,
+    cfg: CapacitiesConnectorConfig,
+    secret_prov: EnvVarSecretProvider,
+) -> None:
+    failure_modes: list[str] = ["timeout", "invalid_json", "cancelled", "ok"]
+
+    def _fault_handler(_request: httpx.Request) -> httpx.Response:
+        mode = failure_modes.pop(0)
+        if mode == "timeout":
+            raise TimeoutError("simulated upstream timeout")
+        if mode == "invalid_json":
+            return httpx.Response(200, content=b"not-valid-json")
+        if mode == "cancelled":
+            raise asyncio.CancelledError("simulated cancellation")
+        return httpx.Response(200, json={"id": "draft-recovered-01", "status": "created"})
+
+    fault_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "fault_rollback.db"))
+    dossier = _make_sample_dossier("DOS-CAP-ROLLBACK")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_fault_handler)) as client:
+        with pytest.raises(TimeoutError):
+            await publish_dossier_to_capacities(
+                dossier,
+                cfg,
+                state_store=fault_store,
+                secret_provider=secret_prov,
+                http_client=client,
+            )
+        with pytest.raises(ValidationError):
+            await publish_dossier_to_capacities(
+                dossier,
+                cfg,
+                state_store=fault_store,
+                secret_provider=secret_prov,
+                http_client=client,
+            )
+        with pytest.raises(asyncio.CancelledError):
+            await publish_dossier_to_capacities(
+                dossier,
+                cfg,
+                state_store=fault_store,
+                secret_provider=secret_prov,
+                http_client=client,
+            )
+        recovered = await publish_dossier_to_capacities(
+            dossier,
+            cfg,
+            state_store=fault_store,
+            secret_provider=secret_prov,
+            http_client=client,
+        )
+    assert recovered.deduplicated is False
+    assert recovered.remote_object_id == "draft-recovered-01"
+
+
+async def test_capacities_cas_conflict_and_base_exception_rollback(tmp_path: Path) -> None:
+    """in_flight CAS conflicts fail closed, failed conflicts retry, BaseException rolls back."""
+    recorded: list[tuple[str, str, str]] = []
+    transport = _build_mock_capacities_transport(recorded)
+    secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
+    cfg = CapacitiesConnectorConfig(
+        space_id="space-alpha",
+        credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+    )
+
+    in_flight_base = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "in_flight.db"))
+    in_flight_race = _ConfigurableRacingStateStore(
+        in_flight_base,
+        winner_status="in_flight",
+        remote_object_id="pending",
+        conflict_budget=1,
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(CasConflictError):
+            await publish_dossier_to_capacities(
+                _make_sample_dossier("DOS-INFLIGHT"),
+                cfg,
+                state_store=in_flight_race,
+                secret_provider=secret_prov,
+                http_client=client,
+            )
+        with pytest.raises(CasConflictError):
+            await publish_dossier_to_capacities(
+                _make_sample_dossier("DOS-INFLIGHT"),
+                cfg,
+                state_store=in_flight_base,
+                secret_provider=secret_prov,
+                http_client=client,
+            )
+    assert recorded == []
+
+    failed_base = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "failed_retry.db"))
+    failed_race = _ConfigurableRacingStateStore(
+        failed_base,
+        winner_status="failed",
+        remote_object_id="failed",
+        conflict_budget=2,
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        retried_receipt = await publish_dossier_to_capacities(
+            _make_sample_dossier("DOS-RETRY"),
+            cfg,
+            state_store=failed_race,
+            secret_provider=secret_prov,
+            http_client=client,
+        )
+    assert retried_receipt.deduplicated is False
+    assert retried_receipt.remote_object_id == "draft-obj-777"
+
+    exhausted_base = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "exhausted.db"))
+    exhausted_race = _ConfigurableRacingStateStore(
+        exhausted_base,
+        winner_status="failed",
+        remote_object_id="failed",
+        conflict_budget=6,
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(CasConflictError):
+            await publish_dossier_to_capacities(
+                _make_sample_dossier("DOS-EXHAUST"),
+                cfg,
+                state_store=exhausted_race,
+                secret_provider=secret_prov,
+                http_client=client,
+            )
+
+    await _assert_non_http_failures_roll_back_in_flight_watermark(tmp_path, cfg, secret_prov)
+
+
+def _build_malformed_wire_transport(raw_paths: list[bytes]) -> httpx.MockTransport:
+    def _handler(request: httpx.Request) -> httpx.Response:
+        raw_paths.append(request.url.raw_path)
+        if (request.method, request.url.path) == ("GET", "/spaces"):
+            return httpx.Response(200, json={"spaces": [{"id": "space-alpha", "title": "Lab"}]})
+        if (request.method, request.url.path) == ("POST", "/search"):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {"id": None, "title": "Null ID"},
+                        {"id": 404, "title": "Numeric ID"},
+                        {"id": True, "title": "Bool ID"},
+                        {"id": "   ", "title": "Blank ID"},
+                        {"id": "../traversal", "title": "Traversal ID"},
+                        {"id": "obj-valid", "title": "Valid Hit"},
+                    ]
+                },
+            )
+        if (request.method, request.url.path) == ("GET", "/objects"):
+            return httpx.Response(
+                200,
+                json={
+                    "objects": [
+                        {"id": None, "title": "Null Object ID"},
+                        {"id": "obj-null-title", "title": None},
+                        {"id": "obj-int-title", "title": 123},
+                        {"id": "obj-bool-title", "title": False},
+                        {
+                            "id": "obj-valid",
+                            "spaceId": None,
+                            "structureId": None,
+                            "title": "Strict Wire Title",
+                            "markdown": None,
+                            "lastUpdated": None,
+                        },
+                    ]
+                },
+            )
+        if request.method == "PATCH":
+            return httpx.Response(200, json={"id": "obj-valid", "status": "patched"})
+        return httpx.Response(404, json={"error": "not found"})
+
+    return httpx.MockTransport(_handler)
+
+
+async def test_capacities_strict_wire_strings_and_path_origin_guards(tmp_path: Path) -> None:
+    """Rejects None/non-string wire scalars, traversal object IDs, and uninjected HTTP URLs."""
+    raw_paths: list[bytes] = []
+    secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "wire_guard.db"))
+    http_cfg = CapacitiesConnectorConfig(
+        space_id="space-alpha",
+        credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+        base_url="http://capacities.test.internal",
+    )
+
+    uninjected_connector = CapacitiesConnector(
+        http_cfg,
+        state_store=state_store,
+        secret_provider=secret_prov,
+    )
+    with pytest.raises(ValueError, match="https"):
+        await uninjected_connector.ingest_batch(limit=1)
+
+    async with httpx.AsyncClient(transport=_build_malformed_wire_transport(raw_paths)) as client:
+        connector = CapacitiesConnector(
+            http_cfg,
+            state_store=state_store,
+            secret_provider=secret_prov,
+            http_client=client,
+        )
+        envelopes = await connector.ingest_batch(limit=10)
+        assert len(envelopes) == 1
+        rec = CapacitiesObjectRecord.from_core_event(envelopes[0].core_event)
+        assert rec.object_id == "obj-valid"
+        assert rec.space_id == "space-alpha"
+        assert rec.structure_type == "object"
+        assert rec.title == "Strict Wire Title"
+        assert rec.markdown_excerpt == ""
+
+        by_name = {b.spec.name: b.handler for b in connector.bind_capabilities()}
+        for bad_id in ("../spaces", "obj/sub", "obj\\sub", ".", "..", "..%2Fspaces"):
+            with pytest.raises(ValueError, match="single non-dot"):
+                await _await_bound_result(
+                    by_name["capacities_patch_object"](
+                        object_id=bad_id,
+                        markdown_body="Blocked",
+                    )
+                )
+            with pytest.raises(ValueError, match="single non-dot"):
+                await _await_bound_result(by_name["capacities_read_objects"](object_ids=[bad_id]))
+
+        patched = await _await_bound_result(
+            by_name["capacities_patch_object"](
+                object_id="obj:101?admin=1#frag",
+                markdown_body="Encoded",
+            )
+        )
+        assert isinstance(patched, dict)
+        assert b"/objects/obj%3A101%3Fadmin%3D1%23frag" in raw_paths
 
 
 @given(raw_timeout=st.integers(min_value=0, max_value=500))
