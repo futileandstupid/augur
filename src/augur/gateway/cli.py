@@ -13,6 +13,7 @@ import httpx
 from alloy.domain import ValidatedCoreEnvelope
 from bedrock.domain import (
     ArtifactLakePort,
+    CasConflictError,
     HybridIndexPort,
     OperationalStatePort,
     parse_credential_vault_uri,
@@ -451,11 +452,14 @@ def run_augur_cli(
     try:
         rc = _dispatch_cli(args, root, deps, stdout)
     except (
+        CasConflictError,
         FileNotFoundError,
         ImportError,
         ValidationError,
         ValueError,
         TypeError,
+        RuntimeError,
+        TimeoutError,
         OSError,
         httpx.HTTPError,
     ) as exc:

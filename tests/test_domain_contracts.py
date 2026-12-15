@@ -131,12 +131,13 @@ def _sample_receipt_and_span() -> tuple[ArtifactWriteReceipt, ProvenanceSpan]:
 
 def test_classify_model_family_across_loopback_and_direct_providers() -> None:
     """Model family classification resolves underlying vendor families across routes."""
+    assert classify_model_family("test") == "test"
     assert classify_model_family("google:gemini-3.8-flash") == "google"
     assert classify_model_family("google-cloud:gemini-3.8-pro") == "google"
     assert classify_model_family("antigravity:gemini-3.8-pro") == "google"
     assert classify_model_family("antigravity:claude-sonnet-4-6") == "anthropic"
     assert classify_model_family("antigravity:gpt-5") == "openai"
-    assert classify_model_family("antigravity:local-router") == "antigravity"
+    assert classify_model_family("antigravity:local-router") == "unknown"
     assert classify_model_family("anthropic:claude-opus-4-6") == "anthropic"
     assert classify_model_family("openai:gpt-5") == "openai"
     assert classify_model_family("openai-responses:o3") == "openai"
@@ -148,13 +149,53 @@ def test_classify_model_family_across_loopback_and_direct_providers() -> None:
     assert classify_model_family("cohere:command-a") == "cohere"
     assert classify_model_family("ollama:llama-3.3-70b") == "meta"
     assert classify_model_family("ollama:qwen-3-coder") == "qwen"
-    assert classify_model_family("custom:proprietary-v1") == "custom"
+    assert classify_model_family("custom:proprietary-v1") == "unknown"
     assert is_antigravity_model_spec("antigravity:gemini-3.8-pro") is True
     assert is_antigravity_model_spec("google:gemini-3.8-pro") is False
     assert are_distinct_model_families("google:gemini-3.8-pro", "anthropic:claude-sonnet-4-6")
     assert not are_distinct_model_families(
         "antigravity:gemini-3.8-pro",
         "google:gemini-3.8-flash",
+    )
+
+
+def test_opaque_hosting_aliases_and_bedrock_vendor_slug_routing() -> None:
+    """Dot-delimited Bedrock slugs resolve vendor families; opaque aliases fail closed (INV-016)."""
+    assert classify_model_family("bedrock:anthropic.claude-sonnet-4-5") == "anthropic"
+    assert classify_model_family("bedrock:us.anthropic.claude-sonnet-4-5") == "anthropic"
+    assert classify_model_family("bedrock:meta.llama3-70b") == "meta"
+    assert classify_model_family("bedrock:amazon.nova-pro") == "amazon"
+    assert classify_model_family("bedrock:us.amazon.nova-pro-v1:0") == "amazon"
+    assert classify_model_family("bedrock:us.deepseek.r1-v1:0") == "deepseek"
+
+    for opaque_spec in (
+        "azure:prod-chat",
+        "bedrock:my-endpoint",
+        "openrouter:custom-alias",
+        "antigravity:local-router",
+        "custom:proprietary-v1",
+        "ollama:custom-gguf",
+        "groq:prod-tier",
+        "test:opaque-alias",
+    ):
+        assert classify_model_family(opaque_spec) == "unknown"
+
+    assert are_distinct_model_families("openai:gpt-4o", "azure:prod-chat") is False
+    assert are_distinct_model_families("azure:prod-chat", "openai:gpt-4o") is False
+    assert are_distinct_model_families("azure:deploy-a", "bedrock:deploy-b") is False
+    assert (
+        are_distinct_model_families(
+            "bedrock:anthropic.claude-sonnet-4-5",
+            "anthropic:claude-sonnet-4-5",
+        )
+        is False
+    )
+    assert (
+        are_distinct_model_families(
+            "bedrock:us.anthropic.claude-sonnet-4-5",
+            "bedrock:amazon.nova-pro",
+        )
+        is True
     )
 
 
@@ -195,6 +236,8 @@ def test_foreign_hosted_model_family_classification() -> None:
             "anthropic",
             "antigravity",
             "openrouter",
+            "bedrock",
+            "azure",
             "gateway/google-vertex",
             "gateway/openai",
         )
@@ -203,6 +246,10 @@ def test_foreign_hosted_model_family_classification() -> None:
         (
             ("claude-sonnet-4-5", "anthropic"),
             ("anthropic/claude-opus-4-6", "anthropic"),
+            ("anthropic.claude-sonnet-4-5", "anthropic"),
+            ("us.anthropic.claude-sonnet-4-5", "anthropic"),
+            ("meta.llama3-70b", "meta"),
+            ("amazon.nova-pro", "amazon"),
             ("gemini-3.8-pro", "google"),
             ("gemma-3-27b", "google"),
             ("gpt-5", "openai"),
@@ -309,6 +356,24 @@ def test_epistemic_dossier_provenance_and_cross_family_invariants() -> None:
                     reviewer_model="google:gemini-3.8-flash",
                     outcome=ClaimDisposition.SUPPORTED,
                     rationale="Same family review.",
+                ),
+            ),
+        )
+
+    with pytest.raises(ValidationError, match="distinct model families"):
+        EpistemicDossier(
+            dossier_id="DOS-002B",
+            query="Evaluate empirical claim.",
+            synthesizer_model="openai:gpt-4o",
+            falsifier_model="azure:prod-chat",
+            archived_artifacts=(receipt,),
+            claims=(claim,),
+            verdicts=(
+                FalsificationVerdict(
+                    claim_id="CLM-001",
+                    reviewer_model="azure:prod-chat",
+                    outcome=ClaimDisposition.SUPPORTED,
+                    rationale="Opaque router alias cannot satisfy cross-family check.",
                 ),
             ),
         )

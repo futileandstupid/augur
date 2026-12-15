@@ -9,11 +9,13 @@ import icontract
 from jezz.guards import IdentifierStr, jezz_callable
 
 AGY_LOOPBACK_PREFIX: Final[str] = "antigravity:"
+UNKNOWN_MODEL_FAMILY: Final[str] = "unknown"
 
 _CREDENTIAL_SPEC_RE: Final[re.Pattern[str]] = re.compile(
     r"^(?:[a-z][a-z0-9+.-]*://|sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{16,}|"
     r"AKIA[0-9A-Z]{12,}|AIza[0-9A-Za-z_-]{20,})"
 )
+_SLUG_TOKEN_SPLIT_RE: Final[re.Pattern[str]] = re.compile(r"[/.]+")
 
 _DIRECT_PROVIDER_FAMILIES: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -34,6 +36,19 @@ _DIRECT_PROVIDER_FAMILIES: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 
+_SLUG_VENDOR_FAMILIES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        **_DIRECT_PROVIDER_FAMILIES,
+        "ai21": "ai21",
+        "amazon": "amazon",
+        "meta": "meta",
+        "meta-llama": "meta",
+        "mistralai": "mistral",
+        "qwen": "qwen",
+        "x-ai": "xai",
+    }
+)
+
 _SLUG_FAMILY_PREFIXES: Final[tuple[tuple[str, str], ...]] = (
     ("gemini", "google"),
     ("gemma", "google"),
@@ -51,6 +66,8 @@ _SLUG_FAMILY_PREFIXES: Final[tuple[tuple[str, str], ...]] = (
     ("command", "cohere"),
     ("llama", "meta"),
     ("qwen", "qwen"),
+    ("nova-", "amazon"),
+    ("titan-", "amazon"),
 )
 
 
@@ -77,13 +94,15 @@ def _validate_model_spec(model_spec: str) -> tuple[str, str]:
 
 
 def _infer_family_from_slug(slug: str) -> str | None:
-    leaf = slug.rsplit("/", maxsplit=1)[-1]
-    for token_prefix, family in _SLUG_FAMILY_PREFIXES:
-        if leaf.startswith(token_prefix):
-            return family
-    vendor_head = slug.split("/", maxsplit=1)[0] if "/" in slug else ""
-    if vendor_head in _DIRECT_PROVIDER_FAMILIES:
-        return _DIRECT_PROVIDER_FAMILIES[vendor_head]
+    tokens = [tok for tok in _SLUG_TOKEN_SPLIT_RE.split(slug) if tok]
+    for tok in tokens:
+        for token_prefix, family in _SLUG_FAMILY_PREFIXES:
+            if tok.startswith(token_prefix):
+                return family
+    for vendor_tok in tokens[:-1]:
+        mapped = _SLUG_VENDOR_FAMILIES.get(vendor_tok)
+        if mapped is not None:
+            return mapped
     return None
 
 
@@ -97,16 +116,18 @@ def is_antigravity_model_spec(model_spec: IdentifierStr) -> bool:
 @jezz_callable
 @icontract.ensure(lambda result: len(result) >= 1)
 def classify_model_family(model_spec: IdentifierStr) -> IdentifierStr:
-    """Classify ``model_spec`` into its canonical vendor family (INV-003, INV-009, INV-011)."""
+    """Classify ``model_spec`` into its canonical vendor family or ``'unknown'`` (INV-016)."""
     prefix, slug = _validate_model_spec(model_spec)
+    if model_spec == "test":
+        return "test"
     inferred = _infer_family_from_slug(slug)
     if inferred is not None:
         return inferred
-    normalized_prefix = prefix.removeprefix("gateway/") if prefix.startswith("gateway/") else prefix
+    normalized_prefix = prefix.removeprefix("gateway/")
     direct = _DIRECT_PROVIDER_FAMILIES.get(normalized_prefix)
     if direct is not None:
         return direct
-    return normalized_prefix
+    return UNKNOWN_MODEL_FAMILY
 
 
 @jezz_callable
@@ -114,5 +135,9 @@ def are_distinct_model_families(
     synthesizer_model: IdentifierStr,
     falsifier_model: IdentifierStr,
 ) -> bool:
-    """Return True iff ``synthesizer_model`` and ``falsifier_model`` come from distinct families."""
-    return classify_model_family(synthesizer_model) != classify_model_family(falsifier_model)
+    """Return True iff both specs resolve to known, distinct canonical vendor families."""
+    synth_family = classify_model_family(synthesizer_model)
+    falsifier_family = classify_model_family(falsifier_model)
+    if UNKNOWN_MODEL_FAMILY in {synth_family, falsifier_family}:
+        return False
+    return synth_family != falsifier_family

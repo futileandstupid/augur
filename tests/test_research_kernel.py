@@ -1,7 +1,10 @@
 """Verification suite for General Research Kernel, SearchProviderPort, and Falsification Lens."""
 
+import asyncio
 import os
 import socket
+import time
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Final
 
@@ -88,6 +91,23 @@ _BLOCKED_SSRF_URLS: Final[tuple[str, ...]] = (
     "http://0177.0.0.1/octal-loopback",
     "http://127.1/short-loopback",
 )
+
+
+class _TrackedOversizedStream(httpx.AsyncByteStream):
+    """Chunked AsyncByteStream tracking yielded bytes and aclose() disposition (INV-017)."""
+
+    def __init__(self, chunks: tuple[bytes, ...]) -> None:
+        self._chunks = chunks
+        self.bytes_yielded = 0
+        self.closed = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for chunk in self._chunks:
+            self.bytes_yielded += len(chunk)
+            yield chunk
+
+    async def aclose(self) -> None:
+        self.closed = True
 
 
 def _build_search_and_http_fixture() -> tuple[HybridWebSearchAdapter, httpx.AsyncClient]:
@@ -432,6 +452,80 @@ async def test_search_ssrf_and_redirect_hop_guards(monkeypatch: pytest.MonkeyPat
 
         with pytest.raises(ValueError, match="redirect"):
             await adapter.fetch("https://public.verified.example/loop-0")
+
+
+async def test_async_dns_timeout_and_bounded_stream_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Async loop DNS runs inside timeout and streamed bodies cap at 524_288 bytes (INV-017)."""
+    head_prefix = b"<html><head><title>Bounded Stream</title></head><body>"
+    first_chunk = head_prefix + (b"A" * (65_536 - len(head_prefix)))
+    oversized_stream = _TrackedOversizedStream((first_chunk, *(b"B" * 65_536 for _ in range(19))))
+    split_utf8_body = b"x" * 524_287 + "€".encode()
+    split_stream = _TrackedOversizedStream((split_utf8_body,))
+    err_stream = _TrackedOversizedStream((b"upstream failure",))
+
+    def _stream_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/oversized":
+            return httpx.Response(
+                200,
+                stream=oversized_stream,
+                headers={"content-type": "text/html; charset=utf-8"},
+            )
+        if request.url.path == "/split-utf8":
+            return httpx.Response(
+                200,
+                stream=split_stream,
+                headers={"content-type": "text/plain; charset=bogus-charset"},
+            )
+        return httpx.Response(503, stream=err_stream)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_stream_handler)) as client:
+        adapter = HybridWebSearchAdapter(http_client=client)
+        doc = await adapter.fetch("https://docs.example.org/oversized")
+        assert doc.title == "Bounded Stream"
+        assert oversized_stream.bytes_yielded == 524_288
+        assert oversized_stream.closed is True
+
+        split_doc = await adapter.fetch("https://docs.example.org/split-utf8")
+        assert len(split_doc.content_text) == 60_000
+        assert split_stream.closed is True
+
+        with pytest.raises(httpx.HTTPStatusError):
+            await adapter.fetch("https://docs.example.org/error")
+        assert err_stream.closed is True
+
+    loop = asyncio.get_running_loop()
+    recorded_dns: list[tuple[object, object, int]] = []
+
+    async def _slow_loop_getaddrinfo(
+        host: object,
+        port: object,
+        *,
+        family: int = 0,
+        type: int = 0,
+        proto: int = 0,
+        flags: int = 0,
+    ) -> list[tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[str, int]]]:
+        _ = (family, proto, flags)
+        recorded_dns.append((host, port, type))
+        if host == "slow-dns.verified.example":
+            await asyncio.sleep(5.0)
+        port_num = port if isinstance(port, int) else 443
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", port_num))]
+
+    monkeypatch.setattr(loop, "getaddrinfo", _slow_loop_getaddrinfo)
+    uninjected = HybridWebSearchAdapter(default_timeout_sec=1)
+    direct_hits = await uninjected.search(
+        SearchQuery(query_text="Check https://fast-dns.verified.example/doc", timeout_sec=1)
+    )
+    assert len(direct_hits) == 1
+    assert ("fast-dns.verified.example", 443, socket.SOCK_STREAM) in recorded_dns
+
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        await uninjected.fetch("https://slow-dns.verified.example/doc", timeout_sec=1)
+    assert (time.monotonic() - started) < 2.0
 
 
 async def test_default_html_discovery_backend_and_orchestrator(tmp_path: Path) -> None:
