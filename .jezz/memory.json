@@ -23,6 +23,20 @@
         "test_admits_callable_posture_rank_order",
         "test_epistemic_dossier_provenance_and_cross_family_invariants"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-02-SANDBOX",
+      "title": "Slice 2 — Monty CodeMode Firewall and Bedrock ArtifactLake Spill Capability",
+      "artifact_digest": "25cb3852d34561a274b0d7f20eb5471c7149666f69e2c7fb39428f6117009628",
+      "invariants": [
+        "INV-004 (augur.sandbox.monty_firewall.build_posture_scoped_toolset): Monty session construction prunes any connector callable exceeding session_ceiling_rank, wraps gated_write callables in ApprovalRequiredToolset, and enforces zero host credential leakage across external_lookup.",
+        "INV-005 (augur.sandbox.spill_capability.ArtifactLakeSpillCapability): Oversized tool outputs exceeding the inline character threshold spill atomically to bedrock ArtifactLakePort and return verified SHA-256 URIs and bounded previews without creating unanchored local files."
+      ],
+      "contract_symbols": [
+        "augur.sandbox.monty_firewall.build_posture_scoped_toolset",
+        "augur.sandbox.spill_capability.ArtifactLakeSpillCapability",
+        "test_posture_pruning_and_artifact_lake_spill"
+      ]
     }
   ],
   "architectural_notes": [],
