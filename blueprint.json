@@ -26,7 +26,7 @@
       "max_modules": 35,
       "public_symbol_count": 11,
       "breaker_count": 3,
-      "topological_rank": 0,
+      "topological_rank": 1,
       "redline_status": "existing"
     },
     {
@@ -39,7 +39,20 @@
       "max_modules": 35,
       "public_symbol_count": 23,
       "breaker_count": 19,
-      "topological_rank": 1,
+      "topological_rank": 2,
+      "redline_status": "existing"
+    },
+    {
+      "room_id": "augur/gateway",
+      "label": "gateway",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 4,
+      "max_modules": 35,
+      "public_symbol_count": 12,
+      "breaker_count": 12,
+      "topological_rank": 0,
       "redline_status": "existing"
     },
     {
@@ -52,7 +65,7 @@
       "max_modules": 35,
       "public_symbol_count": 7,
       "breaker_count": 6,
-      "topological_rank": 0,
+      "topological_rank": 1,
       "redline_status": "existing"
     },
     {
@@ -92,6 +105,13 @@
       "thickness_px": 2
     },
     {
+      "wall_id": "wall:augur/gateway:envelope",
+      "room_id": "augur/gateway",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
       "wall_id": "wall:augur/kernel:envelope",
       "room_id": "augur/kernel",
       "adjacent_room_id": "",
@@ -116,6 +136,27 @@
       "wall_id": "wall:augur/connectors|augur/domain",
       "room_id": "augur/connectors",
       "adjacent_room_id": "augur/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/connectors|augur/gateway",
+      "room_id": "augur/connectors",
+      "adjacent_room_id": "augur/gateway",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/domain|augur/gateway",
+      "room_id": "augur/domain",
+      "adjacent_room_id": "augur/gateway",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/gateway|augur/kernel",
+      "room_id": "augur/gateway",
+      "adjacent_room_id": "augur/kernel",
       "rating": "compartment_wall",
       "thickness_px": 2
     },
@@ -800,6 +841,134 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/gateway::in:AugurCliDependencies",
+      "room_id": "augur/gateway",
+      "symbol_name": "AugurCliDependencies",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:AugurMcpDependencies",
+      "room_id": "augur/gateway",
+      "symbol_name": "AugurMcpDependencies",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:CliExitCode",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliExitCode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:CliIngestReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliIngestReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:CliPublishReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliPublishReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:GuardedGateRunner",
+      "room_id": "augur/gateway",
+      "symbol_name": "GuardedGateRunner",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:GuardedMcpServer",
+      "room_id": "augur/gateway",
+      "symbol_name": "GuardedMcpServer",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:McpCapabilitiesReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpCapabilitiesReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:McpConnectorIngestReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpConnectorIngestReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:SealedArtifactText",
+      "room_id": "augur/gateway",
+      "symbol_name": "SealedArtifactText",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:atomic_write_contained_text",
+      "room_id": "augur/gateway",
+      "symbol_name": "atomic_write_contained_text",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:build_augur_mcp_server",
+      "room_id": "augur/gateway",
+      "symbol_name": "build_augur_mcp_server",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:main",
+      "room_id": "augur/gateway",
+      "symbol_name": "main",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:run_augur_cli",
+      "room_id": "augur/gateway",
+      "symbol_name": "run_augur_cli",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:run_augur_mcp_stdio",
+      "room_id": "augur/gateway",
+      "symbol_name": "run_augur_mcp_stdio",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:seal_augur_workspace",
+      "room_id": "augur/gateway",
+      "symbol_name": "seal_augur_workspace",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/kernel::in:BoundedAuditSteps",
       "room_id": "augur/kernel",
       "symbol_name": "BoundedAuditSteps",
@@ -1016,6 +1185,30 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/gateway::out:augur/connectors",
+      "room_id": "augur/gateway",
+      "symbol_name": "out->augur/connectors",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::out:augur/domain",
+      "room_id": "augur/gateway",
+      "symbol_name": "out->augur/domain",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::out:augur/kernel",
+      "room_id": "augur/gateway",
+      "symbol_name": "out->augur/kernel",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/kernel::out:augur/domain",
       "room_id": "augur/kernel",
       "symbol_name": "out->augur/domain",
@@ -1166,6 +1359,78 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/gateway::cb:AugurCliDependencies",
+      "room_id": "augur/gateway",
+      "symbol_name": "AugurCliDependencies",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:AugurMcpDependencies",
+      "room_id": "augur/gateway",
+      "symbol_name": "AugurMcpDependencies",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:CliIngestReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliIngestReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:CliPublishReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliPublishReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:McpCapabilitiesReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpCapabilitiesReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:McpConnectorIngestReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpConnectorIngestReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:atomic_write_contained_text",
+      "room_id": "augur/gateway",
+      "symbol_name": "atomic_write_contained_text",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:build_augur_mcp_server",
+      "room_id": "augur/gateway",
+      "symbol_name": "build_augur_mcp_server",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:main",
+      "room_id": "augur/gateway",
+      "symbol_name": "main",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:run_augur_cli",
+      "room_id": "augur/gateway",
+      "symbol_name": "run_augur_cli",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:run_augur_mcp_stdio",
+      "room_id": "augur/gateway",
+      "symbol_name": "run_augur_mcp_stdio",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:seal_augur_workspace",
+      "room_id": "augur/gateway",
+      "symbol_name": "seal_augur_workspace",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/kernel::cb:ClaimAuditDecision",
       "room_id": "augur/kernel",
       "symbol_name": "ClaimAuditDecision",
@@ -1240,6 +1505,45 @@
         "clamp_http_timeout_sec"
       ],
       "call_count": 4,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
+      "bus_id": "augur/gateway->augur/connectors",
+      "source_room": "augur/gateway",
+      "target_room": "augur/connectors",
+      "port_symbols": [
+        "CapacitiesConnector",
+        "CapacitiesConnectorConfig",
+        "CapacitiesDraftMode",
+        "publish_dossier_to_capacities"
+      ],
+      "call_count": 5,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
+      "bus_id": "augur/gateway->augur/domain",
+      "source_room": "augur/gateway",
+      "target_room": "augur/domain",
+      "port_symbols": [
+        "MutationPosture",
+        "admits_callable_posture"
+      ],
+      "call_count": 2,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
+      "bus_id": "augur/gateway->augur/kernel",
+      "source_room": "augur/gateway",
+      "target_room": "augur/kernel",
+      "port_symbols": [
+        "HybridWebSearchAdapter",
+        "ResearchRunConfig",
+        "run_epistemic_research"
+      ],
+      "call_count": 6,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },
@@ -1348,6 +1652,48 @@
       "redline_status": "existing"
     },
     {
+      "riser_id": "augur/gateway=>riser:external_package:alloy",
+      "room_id": "augur/gateway",
+      "kind": "external_package",
+      "target_name": "alloy",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/gateway=>riser:external_package:bedrock",
+      "room_id": "augur/gateway",
+      "kind": "external_package",
+      "target_name": "bedrock",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/gateway=>riser:external_package:jezz",
+      "room_id": "augur/gateway",
+      "kind": "external_package",
+      "target_name": "jezz",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/gateway=>riser:external_package:mcp",
+      "room_id": "augur/gateway",
+      "kind": "external_package",
+      "target_name": "mcp",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/gateway=>riser:external_package:pydantic",
+      "room_id": "augur/gateway",
+      "kind": "external_package",
+      "target_name": "pydantic",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/gateway=>riser:network_io:httpx",
+      "room_id": "augur/gateway",
+      "kind": "network_io",
+      "target_name": "httpx",
+      "redline_status": "existing"
+    },
+    {
       "riser_id": "augur/kernel=>riser:external_package:bedrock",
       "room_id": "augur/kernel",
       "kind": "external_package",
@@ -1420,5 +1766,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:f370bedbc5d0706a64da84fa0f4dfcc1b5b4fb3475ef2defb49e659ffd84896e"
+  "netlist_digest": "sha256:4c2826084d67c11343e529a64a1a872e4e4c238e14420f04cc209c53f0ca722b"
 }

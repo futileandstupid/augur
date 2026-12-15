@@ -67,6 +67,20 @@
         "augur.kernel.orchestrator.run_epistemic_research",
         "test_research_orchestrator_provenance_and_falsification"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-05-GATEWAY",
+      "title": "Slice 5 — Augur CLI, Stdio MCP Server (Antigravity & Proton Lumo), and Occupancy Seal",
+      "artifact_digest": "2f6c0560c239032aacb0baf8e36056f8afd3b75087b4fd7157a2ff3e2a89d3cf",
+      "invariants": [
+        "INV-010 (augur.gateway.cli.run_augur_cli): The augur CLI defaults publish to dry-run preview unless --apply is passed, writes sealed blueprint.json and dossier.json atomically via sibling temp-file replacement, and exposes strictly READ_ONLY and DRAFT_ONLY MCP tools by default."
+      ],
+      "contract_symbols": [
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "augur.gateway.sealer.seal_augur_workspace",
+        "test_augur_cli_dry_run_and_mcp_posture"
+      ]
     }
   ],
   "architectural_notes": [],
