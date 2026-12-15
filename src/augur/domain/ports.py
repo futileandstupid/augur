@@ -1,0 +1,62 @@
+"""Hexagonal port protocols for dual-plane capability connectors and search providers."""
+
+from typing import Annotated, Protocol, runtime_checkable
+
+from alloy.domain import ValidatedCoreEnvelope
+from jezz.guards import IdentifierStr, ShortText
+from pydantic import Field
+
+from augur.domain.bounds import BoundedHttpTimeoutSec
+from augur.domain.schemas import (
+    BoundConnectorCapability,
+    ConnectorCapabilitySpec,
+    FetchedDocument,
+    SearchQuery,
+    SearchResultItem,
+)
+
+type BoundedIngestBatchLimit = Annotated[int, Field(ge=1, le=500)]
+
+
+@runtime_checkable
+class ConnectorPort(Protocol):
+    """Dual-Plane capability connector port (Plane A alloy ingest + Plane B Monty/MCP tools)."""
+
+    @property
+    def connector_id(self) -> IdentifierStr:
+        """Stable identifier naming this connector namespace."""
+        ...
+
+    def capability_specs(self) -> tuple[ConnectorCapabilitySpec, ...]:
+        """Return JSON-serializable Plane B capability descriptors with posture ranks."""
+        ...
+
+    def bind_capabilities(self) -> tuple[BoundConnectorCapability, ...]:
+        """Return runtime-bound Plane B callables encapsulating host vault resolution."""
+        ...
+
+    async def ingest_batch(
+        self,
+        *,
+        limit: BoundedIngestBatchLimit = 50,
+    ) -> tuple[ValidatedCoreEnvelope, ...]:
+        """Execute Plane A batch normalization into sealed ``ValidatedCoreEnvelope`` records."""
+        ...
+
+
+@runtime_checkable
+class SearchProviderPort(Protocol):
+    """Pluggable web and corpus search/fetch port feeding ``bedrock`` archival."""
+
+    async def search(self, query: SearchQuery) -> tuple[SearchResultItem, ...]:
+        """Execute bounded query discovery and return candidate URLs with snippets."""
+        ...
+
+    async def fetch(
+        self,
+        url: ShortText,
+        *,
+        timeout_sec: BoundedHttpTimeoutSec = 15,
+    ) -> FetchedDocument:
+        """Fetch and normalize document text for content-addressed archival."""
+        ...

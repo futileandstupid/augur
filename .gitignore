@@ -11,3 +11,7 @@ blueprint.html
 .idea/
 /skills/
 .jezz/active_permit.json
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml

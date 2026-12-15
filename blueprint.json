@@ -22,10 +22,10 @@
       "member_id": ".",
       "language": "python",
       "wall_rating": "compartment_wall",
-      "module_count": 2,
+      "module_count": 5,
       "max_modules": 35,
-      "public_symbol_count": 2,
-      "breaker_count": 2,
+      "public_symbol_count": 23,
+      "breaker_count": 19,
       "topological_rank": 1,
       "redline_status": "existing"
     }
@@ -55,9 +55,121 @@
   ],
   "port_pins": [
     {
+      "pin_id": "augur::in:BoundConnectorCapability",
+      "room_id": "augur",
+      "symbol_name": "BoundConnectorCapability",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:BoundedHttpTimeoutSec",
       "room_id": "augur",
       "symbol_name": "BoundedHttpTimeoutSec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:BoundedIngestBatchLimit",
+      "room_id": "augur",
+      "symbol_name": "BoundedIngestBatchLimit",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:BoundedMontyDurationMs",
+      "room_id": "augur",
+      "symbol_name": "BoundedMontyDurationMs",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:BoundedMontyMemoryBytes",
+      "room_id": "augur",
+      "symbol_name": "BoundedMontyMemoryBytes",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:BoundedMontyRecursionDepth",
+      "room_id": "augur",
+      "symbol_name": "BoundedMontyRecursionDepth",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:BoundedMontySuspensions",
+      "room_id": "augur",
+      "symbol_name": "BoundedMontySuspensions",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:ClaimDisposition",
+      "room_id": "augur",
+      "symbol_name": "ClaimDisposition",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:ConnectorCapabilitySpec",
+      "room_id": "augur",
+      "symbol_name": "ConnectorCapabilitySpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:ConnectorPort",
+      "room_id": "augur",
+      "symbol_name": "ConnectorPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:EpistemicDossier",
+      "room_id": "augur",
+      "symbol_name": "EpistemicDossier",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:FalsificationVerdict",
+      "room_id": "augur",
+      "symbol_name": "FalsificationVerdict",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:FetchedDocument",
+      "room_id": "augur",
+      "symbol_name": "FetchedDocument",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:MontyResourceEnvelope",
+      "room_id": "augur",
+      "symbol_name": "MontyResourceEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:MutationPosture",
+      "room_id": "augur",
+      "symbol_name": "MutationPosture",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -71,9 +183,49 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:SearchProviderPort",
+      "room_id": "augur",
+      "symbol_name": "SearchProviderPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:SearchQuery",
+      "room_id": "augur",
+      "symbol_name": "SearchQuery",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:SearchResultItem",
+      "room_id": "augur",
+      "symbol_name": "SearchResultItem",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:SynthesizedClaim",
+      "room_id": "augur",
+      "symbol_name": "SynthesizedClaim",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:admits_callable_posture",
       "room_id": "augur",
       "symbol_name": "admits_callable_posture",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:are_distinct_model_families",
+      "room_id": "augur",
+      "symbol_name": "are_distinct_model_families",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -87,9 +239,289 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:clamp_monty_duration_ms",
+      "room_id": "augur",
+      "symbol_name": "clamp_monty_duration_ms",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:clamp_monty_memory_bytes",
+      "room_id": "augur",
+      "symbol_name": "clamp_monty_memory_bytes",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:clamp_monty_recursion_depth",
+      "room_id": "augur",
+      "symbol_name": "clamp_monty_recursion_depth",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:clamp_monty_suspensions",
+      "room_id": "augur",
+      "symbol_name": "clamp_monty_suspensions",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:classify_model_family",
+      "room_id": "augur",
+      "symbol_name": "classify_model_family",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:is_antigravity_model_spec",
+      "room_id": "augur",
+      "symbol_name": "is_antigravity_model_spec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:posture_to_rank",
+      "room_id": "augur",
+      "symbol_name": "posture_to_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:AGY_LOOPBACK_PREFIX",
+      "room_id": "augur/domain",
+      "symbol_name": "AGY_LOOPBACK_PREFIX",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:BoundConnectorCapability",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundConnectorCapability",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:BoundedHttpTimeoutSec",
       "room_id": "augur/domain",
       "symbol_name": "BoundedHttpTimeoutSec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:BoundedIngestBatchLimit",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundedIngestBatchLimit",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:BoundedMontyDurationMs",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundedMontyDurationMs",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:BoundedMontyMemoryBytes",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundedMontyMemoryBytes",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:BoundedMontyRecursionDepth",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundedMontyRecursionDepth",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:BoundedMontySuspensions",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundedMontySuspensions",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:CapabilityToolName",
+      "room_id": "augur/domain",
+      "symbol_name": "CapabilityToolName",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ClaimDisposition",
+      "room_id": "augur/domain",
+      "symbol_name": "ClaimDisposition",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ConfidenceScore",
+      "room_id": "augur/domain",
+      "symbol_name": "ConfidenceScore",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ConnectorCapabilitySpec",
+      "room_id": "augur/domain",
+      "symbol_name": "ConnectorCapabilitySpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ConnectorPort",
+      "room_id": "augur/domain",
+      "symbol_name": "ConnectorPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:EpistemicDossier",
+      "room_id": "augur/domain",
+      "symbol_name": "EpistemicDossier",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:FalsificationVerdict",
+      "room_id": "augur/domain",
+      "symbol_name": "FalsificationVerdict",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:FetchedDocument",
+      "room_id": "augur/domain",
+      "symbol_name": "FetchedDocument",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:HttpUrlStr",
+      "room_id": "augur/domain",
+      "symbol_name": "HttpUrlStr",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MAX_HTTP_TIMEOUT_SEC",
+      "room_id": "augur/domain",
+      "symbol_name": "MAX_HTTP_TIMEOUT_SEC",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MAX_MONTY_DURATION_MS",
+      "room_id": "augur/domain",
+      "symbol_name": "MAX_MONTY_DURATION_MS",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MAX_MONTY_MEMORY_BYTES",
+      "room_id": "augur/domain",
+      "symbol_name": "MAX_MONTY_MEMORY_BYTES",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MAX_MONTY_RECURSION_DEPTH",
+      "room_id": "augur/domain",
+      "symbol_name": "MAX_MONTY_RECURSION_DEPTH",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MAX_MONTY_SUSPENSIONS",
+      "room_id": "augur/domain",
+      "symbol_name": "MAX_MONTY_SUSPENSIONS",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MIN_HTTP_TIMEOUT_SEC",
+      "room_id": "augur/domain",
+      "symbol_name": "MIN_HTTP_TIMEOUT_SEC",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MIN_MONTY_DURATION_MS",
+      "room_id": "augur/domain",
+      "symbol_name": "MIN_MONTY_DURATION_MS",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MIN_MONTY_MEMORY_BYTES",
+      "room_id": "augur/domain",
+      "symbol_name": "MIN_MONTY_MEMORY_BYTES",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MIN_MONTY_RECURSION_DEPTH",
+      "room_id": "augur/domain",
+      "symbol_name": "MIN_MONTY_RECURSION_DEPTH",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MIN_MONTY_SUSPENSIONS",
+      "room_id": "augur/domain",
+      "symbol_name": "MIN_MONTY_SUSPENSIONS",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MontyResourceEnvelope",
+      "room_id": "augur/domain",
+      "symbol_name": "MontyResourceEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MutationPosture",
+      "room_id": "augur/domain",
+      "symbol_name": "MutationPosture",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -103,6 +535,38 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:SearchProviderPort",
+      "room_id": "augur/domain",
+      "symbol_name": "SearchProviderPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:SearchQuery",
+      "room_id": "augur/domain",
+      "symbol_name": "SearchQuery",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:SearchResultItem",
+      "room_id": "augur/domain",
+      "symbol_name": "SearchResultItem",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:SynthesizedClaim",
+      "room_id": "augur/domain",
+      "symbol_name": "SynthesizedClaim",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:admits_callable_posture",
       "room_id": "augur/domain",
       "symbol_name": "admits_callable_posture",
@@ -111,9 +575,73 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:are_distinct_model_families",
+      "room_id": "augur/domain",
+      "symbol_name": "are_distinct_model_families",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:clamp_http_timeout_sec",
       "room_id": "augur/domain",
       "symbol_name": "clamp_http_timeout_sec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:clamp_monty_duration_ms",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_duration_ms",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:clamp_monty_memory_bytes",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_memory_bytes",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:clamp_monty_recursion_depth",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_recursion_depth",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:clamp_monty_suspensions",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_suspensions",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:classify_model_family",
+      "room_id": "augur/domain",
+      "symbol_name": "classify_model_family",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:is_antigravity_model_spec",
+      "room_id": "augur/domain",
+      "symbol_name": "is_antigravity_model_spec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:posture_to_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "posture_to_rank",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -129,15 +657,117 @@
   ],
   "circuit_breakers": [
     {
+      "breaker_id": "augur/domain::cb:BoundConnectorCapability",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundConnectorCapability",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:ConnectorCapabilitySpec",
+      "room_id": "augur/domain",
+      "symbol_name": "ConnectorCapabilitySpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:EpistemicDossier",
+      "room_id": "augur/domain",
+      "symbol_name": "EpistemicDossier",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:FalsificationVerdict",
+      "room_id": "augur/domain",
+      "symbol_name": "FalsificationVerdict",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:FetchedDocument",
+      "room_id": "augur/domain",
+      "symbol_name": "FetchedDocument",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:MontyResourceEnvelope",
+      "room_id": "augur/domain",
+      "symbol_name": "MontyResourceEnvelope",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:SearchQuery",
+      "room_id": "augur/domain",
+      "symbol_name": "SearchQuery",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:SearchResultItem",
+      "room_id": "augur/domain",
+      "symbol_name": "SearchResultItem",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:SynthesizedClaim",
+      "room_id": "augur/domain",
+      "symbol_name": "SynthesizedClaim",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/domain::cb:admits_callable_posture",
       "room_id": "augur/domain",
       "symbol_name": "admits_callable_posture",
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/domain::cb:are_distinct_model_families",
+      "room_id": "augur/domain",
+      "symbol_name": "are_distinct_model_families",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/domain::cb:clamp_http_timeout_sec",
       "room_id": "augur/domain",
       "symbol_name": "clamp_http_timeout_sec",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:clamp_monty_duration_ms",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_duration_ms",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:clamp_monty_memory_bytes",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_memory_bytes",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:clamp_monty_recursion_depth",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_recursion_depth",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:clamp_monty_suspensions",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_monty_suspensions",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:classify_model_family",
+      "room_id": "augur/domain",
+      "symbol_name": "classify_model_family",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:is_antigravity_model_spec",
+      "room_id": "augur/domain",
+      "symbol_name": "is_antigravity_model_spec",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:posture_to_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "posture_to_rank",
       "guard_kind": "jezz_callable"
     }
   ],
@@ -153,6 +783,20 @@
     }
   ],
   "external_risers": [
+    {
+      "riser_id": "augur/domain=>riser:external_package:alloy",
+      "room_id": "augur/domain",
+      "kind": "external_package",
+      "target_name": "alloy",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/domain=>riser:external_package:bedrock",
+      "room_id": "augur/domain",
+      "kind": "external_package",
+      "target_name": "bedrock",
+      "redline_status": "existing"
+    },
     {
       "riser_id": "augur/domain=>riser:external_package:icontract",
       "room_id": "augur/domain",
@@ -177,5 +821,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:e0e90dae32574d111f3c917ac1ed581f0766a8c87a2dc3197187954711ef7d52"
+  "netlist_digest": "sha256:380098d2d0c962d5c33b7a179ac2e468b7b574094e1d6fdb031458dfbe7aefef"
 }
