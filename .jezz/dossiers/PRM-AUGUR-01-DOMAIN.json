@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-01-DOMAIN",
+  "mandate_id": "MND-AUGUR-01-DOMAIN",
+  "head_sha": "9320ed446344b850d8c4959e35c4caab0461c3fb",
+  "red_attestation_digest": "sha256:ed7112e37359a2f1b7dd8a38189d964bd12a8a83e97686bbffd255fc93daf0e2",
+  "green_test_digest": "sha256:d9abb118a7851790832a8873bab4a0584d0776fdb8a0247b6ae23c2dfbd92096",
+  "artifact_digest": "sha256:a04276508dd4bb591df19c221573c2f77ed93f25da306a521d34d78774d4236c",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-01-DOMAIN.json",
+  "contract_obligations_checked": 20,
+  "sealed_at_iso": "2026-12-15T02:33:56Z",
+  "receipt_seal": "sha256:d98d5f9512c97548121c99c4b775c8e3b87b73ac0316eaced01e46b90e89c71a"
+}

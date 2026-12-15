@@ -1,0 +1,49 @@
+{
+  "mandate_id": "MND-AUGUR-03-CONNECTORS",
+  "title": "Slice 3 — Capacities REST API 2.0 Dual-Plane Anchor Connector",
+  "objective": "Implement Capacities REST API 2.0 ConnectorPort adapter uniting alloy ValidatedCoreEnvelope ingestion, Monty/MCP read/draft/gated-write callables, OperationalStatePort correlation-key deduplication, and structural omission of DEL endpoints.",
+  "invariants": [
+    {
+      "invariant_id": "INV-006",
+      "statement": "Capacities HTTP operations enforce clamped [1, 30]s timeouts, host-only vault token resolution, and zero DEL /object or DEL /block request methods.",
+      "verification_symbol": "augur.connectors.capacities.CapacitiesConnector"
+    },
+    {
+      "invariant_id": "INV-007",
+      "statement": "Draft dossier publications record correlation-key watermarks in bedrock OperationalStatePort via optimistic CAS so retried publications return deduplicated receipts without creating duplicate Capacities objects.",
+      "verification_symbol": "augur.connectors.capacities.publish_dossier_to_capacities"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_augur_connectors",
+      "owned_files": [
+        "src/augur/connectors/__init__.py",
+        "src/augur/connectors/capacities.py"
+      ],
+      "contract_symbols": [
+        "augur.connectors.capacities.CapacitiesConnector",
+        "augur.connectors.capacities.publish_dossier_to_capacities"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_augur_connectors_tests",
+      "owned_files": [
+        "tests/test_capacities_connector.py"
+      ],
+      "contract_symbols": [
+        "test_capacities_ingest_and_idempotent_draft_publish"
+      ],
+      "depends_on": [
+        "scope_augur_connectors"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Stage 4 personal local bridges (Firefox, Discord, Proton Bridge)."
+  ],
+  "open_ambiguities": []
+}

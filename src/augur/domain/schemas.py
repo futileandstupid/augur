@@ -1,0 +1,307 @@
+"""Frozen Pydantic v2 domain schemas for dossiers, Monty bounds, and connector capabilities."""
+
+from collections.abc import Callable, Mapping
+from enum import StrEnum
+from typing import Annotated, Self
+
+from bedrock.domain import ArtifactWriteReceipt, ProvenanceSpan
+from jezz.guards import (
+    STRICT_FROZEN_CONFIG,
+    WIRE_TUPLE_VALIDATOR,
+    BoundedText,
+    FiniteFloat,
+    IdentifierStr,
+    InstanceGuard,
+    NonEmptyStr,
+    NonNegativeInt,
+    ShortText,
+    jezz_callable,
+)
+from pydantic import BaseModel, Field, model_validator
+
+from augur.domain.bounds import (
+    BoundedHttpTimeoutSec,
+    BoundedMontyDurationMs,
+    BoundedMontyMemoryBytes,
+    BoundedMontyRecursionDepth,
+    BoundedMontySuspensions,
+    MutationPosture,
+    MutationPostureRank,
+    clamp_monty_duration_ms,
+    clamp_monty_memory_bytes,
+    clamp_monty_recursion_depth,
+    clamp_monty_suspensions,
+    posture_to_rank,
+)
+from augur.domain.routing import classify_model_family
+
+type CapabilityToolName = Annotated[
+    str,
+    Field(min_length=3, max_length=128, pattern=r"^[a-z][a-z0-9_]{2,127}$"),
+]
+type HttpUrlStr = Annotated[
+    str,
+    Field(min_length=8, max_length=2048, pattern=r"^https?://[^\s]+$"),
+]
+type ConfidenceScore = Annotated[FiniteFloat, Field(ge=0.0, le=1.0)]
+
+
+class ClaimDisposition(StrEnum):
+    """Cross-family falsification audit outcome for a single synthesized claim."""
+
+    SUPPORTED = "supported"
+    CONTESTED = "contested"
+    REFUTED = "refuted"
+
+
+class MontyResourceEnvelope(BaseModel):
+    """Clamped Monty sandbox execution budget enforcing ty static type-checking (INV-002)."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    max_memory_bytes: BoundedMontyMemoryBytes = 67_108_864
+    max_duration_ms: BoundedMontyDurationMs = 5_000
+    max_recursion_depth: BoundedMontyRecursionDepth = 64
+    max_suspensions: BoundedMontySuspensions = 32
+    enforce_ty_typecheck: bool = True
+
+    @model_validator(mode="after")
+    def _require_ty_typecheck(self) -> Self:
+        if not self.enforce_ty_typecheck:
+            msg = "MontyResourceEnvelope requires enforce_ty_typecheck=True (INV-002)."
+            raise ValueError(msg)
+        return self
+
+    @classmethod
+    @jezz_callable
+    def from_unclamped(
+        cls,
+        *,
+        max_memory_bytes: NonNegativeInt = 67_108_864,
+        max_duration_ms: NonNegativeInt = 5_000,
+        max_recursion_depth: NonNegativeInt = 64,
+        max_suspensions: NonNegativeInt = 32,
+        enforce_ty_typecheck: bool = True,
+    ) -> MontyResourceEnvelope:
+        """Clamp raw resource requests into statutory Monty bounds (INV-002)."""
+        return cls(
+            max_memory_bytes=clamp_monty_memory_bytes(max_memory_bytes),
+            max_duration_ms=clamp_monty_duration_ms(max_duration_ms),
+            max_recursion_depth=clamp_monty_recursion_depth(max_recursion_depth),
+            max_suspensions=clamp_monty_suspensions(max_suspensions),
+            enforce_ty_typecheck=enforce_ty_typecheck,
+        )
+
+
+class ConnectorCapabilitySpec(BaseModel):
+    """JSON-serializable Plane B capability descriptor with validated mutation posture rank."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    connector_id: IdentifierStr
+    name: CapabilityToolName
+    description: ShortText
+    posture: MutationPosture
+    posture_rank: MutationPostureRank
+    idempotent: bool = True
+
+    @model_validator(mode="after")
+    def _verify_posture_rank_alignment(self) -> Self:
+        expected_rank = posture_to_rank(self.posture)
+        if self.posture_rank != expected_rank:
+            msg = (
+                f"ConnectorCapabilitySpec '{self.name}' posture_rank ({self.posture_rank}) "
+                f"mismatches posture '{self.posture}' (expected {expected_rank})."
+            )
+            raise ValueError(msg)
+        return self
+
+
+class BoundConnectorCapability(BaseModel):
+    """Runtime binding pairing a ``ConnectorCapabilitySpec`` with its host closure."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    spec: ConnectorCapabilitySpec
+    handler: Annotated[Callable[..., object], InstanceGuard(Callable)]
+
+
+class FalsificationVerdict(BaseModel):
+    """Independent cross-family falsification review of a ``SynthesizedClaim``."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    claim_id: IdentifierStr
+    reviewer_model: IdentifierStr
+    outcome: ClaimDisposition
+    rationale: NonEmptyStr
+    contradicting_spans: Annotated[
+        tuple[ProvenanceSpan, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(max_length=64),
+    ] = ()
+
+    @property
+    def passed(self) -> bool:
+        """Return True iff the reviewer confirmed ``ClaimDisposition.SUPPORTED``."""
+        return self.outcome == ClaimDisposition.SUPPORTED
+
+
+class SynthesizedClaim(BaseModel):
+    """Evidence-backed epistemic claim linked to >= 1 non-empty ``ProvenanceSpan`` (INV-003)."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    claim_id: IdentifierStr
+    statement: NonEmptyStr
+    confidence: ConfidenceScore = 1.0
+    provenance_spans: Annotated[
+        tuple[ProvenanceSpan, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(min_length=1, max_length=128),
+    ]
+
+    @model_validator(mode="after")
+    def _enforce_non_empty_byte_spans(self) -> Self:
+        for span in self.provenance_spans:
+            if span.end_byte <= span.start_byte:
+                msg = (
+                    f"SynthesizedClaim '{self.claim_id}' requires non-empty ProvenanceSpan "
+                    f"(got [{span.start_byte}, {span.end_byte}))."
+                )
+                raise ValueError(msg)
+        return self
+
+
+def _verify_span_against_archive(
+    span: ProvenanceSpan,
+    by_uri: Mapping[str, ArtifactWriteReceipt],
+    owner_label: str,
+) -> None:
+    receipt = by_uri.get(span.artifact_uri)
+    if receipt is None:
+        msg = f"{owner_label} references unarchived artifact '{span.artifact_uri}'."
+        raise ValueError(msg)
+    if span.artifact_sha256 != receipt.sha256_hex:
+        msg = (
+            f"{owner_label} SHA-256 mismatch for '{span.artifact_uri}': "
+            f"span={span.artifact_sha256}, archive={receipt.sha256_hex}."
+        )
+        raise ValueError(msg)
+    if span.end_byte > receipt.size_bytes:
+        msg = (
+            f"{owner_label} ProvenanceSpan end_byte ({span.end_byte}) "
+            f"exceeds archived artifact size ({receipt.size_bytes})."
+        )
+        raise ValueError(msg)
+
+
+def _verify_dossier_verdict_alignment(
+    claims: tuple[SynthesizedClaim, ...],
+    verdicts: tuple[FalsificationVerdict, ...],
+    falsifier_family: str,
+    by_uri: Mapping[str, ArtifactWriteReceipt],
+) -> None:
+    claim_ids = [c.claim_id for c in claims]
+    if len(set(claim_ids)) != len(claim_ids):
+        msg = "EpistemicDossier contains duplicate SynthesizedClaim claim_id entries."
+        raise ValueError(msg)
+    verdict_ids = [v.claim_id for v in verdicts]
+    if set(claim_ids) != set(verdict_ids) or len(verdict_ids) != len(claim_ids):
+        msg = "EpistemicDossier requires bijective falsification verdict coverage across claims."
+        raise ValueError(msg)
+    for verdict in verdicts:
+        if classify_model_family(verdict.reviewer_model) != falsifier_family:
+            msg = (
+                f"FalsificationVerdict '{verdict.claim_id}' reviewer_model "
+                f"'{verdict.reviewer_model}' mismatches dossier falsifier family "
+                f"'{falsifier_family}'."
+            )
+            raise ValueError(msg)
+        for c_span in verdict.contradicting_spans:
+            _verify_span_against_archive(c_span, by_uri, f"Verdict '{verdict.claim_id}'")
+
+
+class EpistemicDossier(BaseModel):
+    """Sealed research dossier with SHA-256 ProvenanceSpan closure & cross-family review."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    dossier_id: IdentifierStr
+    query: NonEmptyStr
+    synthesizer_model: IdentifierStr
+    falsifier_model: IdentifierStr
+    archived_artifacts: Annotated[
+        tuple[ArtifactWriteReceipt, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(min_length=1, max_length=256),
+    ]
+    claims: Annotated[
+        tuple[SynthesizedClaim, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(min_length=1, max_length=128),
+    ]
+    verdicts: Annotated[
+        tuple[FalsificationVerdict, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(min_length=1, max_length=128),
+    ]
+
+    @property
+    def synthesizer_family(self) -> IdentifierStr:
+        """Canonical vendor family of ``synthesizer_model``."""
+        return classify_model_family(self.synthesizer_model)
+
+    @property
+    def falsifier_family(self) -> IdentifierStr:
+        """Canonical vendor family of ``falsifier_model``."""
+        return classify_model_family(self.falsifier_model)
+
+    @model_validator(mode="after")
+    def _enforce_closure_and_cross_family_review(self) -> Self:
+        synth_fam = classify_model_family(self.synthesizer_model)
+        fals_fam = classify_model_family(self.falsifier_model)
+        if synth_fam == fals_fam:
+            msg = (
+                "EpistemicDossier requires distinct model families between synthesizer "
+                f"('{self.synthesizer_model}' -> '{synth_fam}') and falsifier "
+                f"('{self.falsifier_model}' -> '{fals_fam}') (INV-003)."
+            )
+            raise ValueError(msg)
+        by_uri = {art.artifact_uri: art for art in self.archived_artifacts}
+        for claim in self.claims:
+            for span in claim.provenance_spans:
+                _verify_span_against_archive(span, by_uri, f"Claim '{claim.claim_id}'")
+        _verify_dossier_verdict_alignment(self.claims, self.verdicts, fals_fam, by_uri)
+        return self
+
+
+class SearchQuery(BaseModel):
+    """Bounded search request dispatched through ``SearchProviderPort``."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    query_text: ShortText
+    max_results: Annotated[int, Field(ge=1, le=50)] = 5
+    timeout_sec: BoundedHttpTimeoutSec = 15
+
+
+class SearchResultItem(BaseModel):
+    """Ranked candidate URL and snippet returned by ``SearchProviderPort.search``."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    url: HttpUrlStr
+    title: ShortText
+    snippet: BoundedText = ""
+
+
+class FetchedDocument(BaseModel):
+    """Normalized document body retrieved prior to ``ArtifactLakePort`` archival."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    url: HttpUrlStr
+    title: ShortText
+    content_text: BoundedText
+    media_type: ShortText = "text/plain"

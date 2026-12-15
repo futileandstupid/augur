@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "sealed_mandates": [
+    {
+      "mandate_id": "MND-AUGUR-01-DOMAIN",
+      "title": "Slice 1 — Augur Domain Schemas, Z3 Kernels, Routing, and Hexagonal Ports",
+      "artifact_digest": "a04276508dd4bb591df19c221573c2f77ed93f25da306a521d34d78774d4236c",
+      "invariants": [
+        "INV-001 (augur.domain.bounds.admits_callable_posture): Session capability filtering admits a connector callable exclusively when callable_rank <= session_ceiling_rank across read_only (0), draft_only (1), and gated_write (2).",
+        "INV-002 (augur.domain.bounds.clamp_monty_memory_bytes): Monty resource envelopes clamp heap memory into [4 MiB, 256 MiB], feed timeout into [50 ms, 30000 ms], recursion depth into [16, 256], and host suspensions into [1, 128] while enforcing ty static type-checking.",
+        "INV-003 (augur.domain.schemas.EpistemicDossier): Every SynthesizedClaim in an EpistemicDossier links to at least one validated bedrock ProvenanceSpan and requires a distinct model family between primary synthesizer and falsification reviewer."
+      ],
+      "contract_symbols": [
+        "augur.domain.bounds.admits_callable_posture",
+        "augur.domain.bounds.clamp_http_timeout_sec",
+        "augur.domain.bounds.clamp_monty_memory_bytes",
+        "augur.domain.bounds.clamp_monty_duration_ms",
+        "augur.domain.bounds.clamp_monty_suspensions",
+        "augur.domain.routing.classify_model_family",
+        "augur.domain.schemas.EpistemicDossier",
+        "augur.domain.ports.ConnectorPort",
+        "augur.domain.ports.SearchProviderPort",
+        "test_admits_callable_posture_rank_order",
+        "test_epistemic_dossier_provenance_and_cross_family_invariants"
+      ]
+    }
+  ],
+  "architectural_notes": [],
+  "falsified_paths": []
+}

@@ -1,0 +1,67 @@
+{
+  "mandate_id": "MND-AUGUR-01-DOMAIN",
+  "title": "Slice 1 — Augur Domain Schemas, Z3 Kernels, Routing, and Hexagonal Ports",
+  "objective": "Implement frozen Pydantic v2 schemas (EpistemicDossier, SynthesizedClaim, FalsificationVerdict, MontyResourceEnvelope, ConnectorCapabilitySpec), Z3-proved Monty bounds, posture-rank admission, and cross-family routing kernels, plus ConnectorPort and SearchProviderPort protocols in augur.domain.",
+  "invariants": [
+    {
+      "invariant_id": "INV-001",
+      "statement": "Session capability filtering admits a connector callable exclusively when callable_rank <= session_ceiling_rank across read_only (0), draft_only (1), and gated_write (2).",
+      "verification_symbol": "augur.domain.bounds.admits_callable_posture"
+    },
+    {
+      "invariant_id": "INV-002",
+      "statement": "Monty resource envelopes clamp heap memory into [4 MiB, 256 MiB], feed timeout into [50 ms, 30000 ms], recursion depth into [16, 256], and host suspensions into [1, 128] while enforcing ty static type-checking.",
+      "verification_symbol": "augur.domain.bounds.clamp_monty_memory_bytes"
+    },
+    {
+      "invariant_id": "INV-003",
+      "statement": "Every SynthesizedClaim in an EpistemicDossier links to at least one validated bedrock ProvenanceSpan and requires a distinct model family between primary synthesizer and falsification reviewer.",
+      "verification_symbol": "augur.domain.schemas.EpistemicDossier"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_augur_domain",
+      "owned_files": [
+        "src/augur/__init__.py",
+        "src/augur/domain/__init__.py",
+        "src/augur/domain/bounds.py",
+        "src/augur/domain/routing.py",
+        "src/augur/domain/schemas.py",
+        "src/augur/domain/ports.py"
+      ],
+      "contract_symbols": [
+        "augur.domain.bounds.admits_callable_posture",
+        "augur.domain.bounds.clamp_http_timeout_sec",
+        "augur.domain.bounds.clamp_monty_memory_bytes",
+        "augur.domain.bounds.clamp_monty_duration_ms",
+        "augur.domain.bounds.clamp_monty_suspensions",
+        "augur.domain.routing.classify_model_family",
+        "augur.domain.schemas.EpistemicDossier",
+        "augur.domain.ports.ConnectorPort",
+        "augur.domain.ports.SearchProviderPort"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_augur_domain_tests",
+      "owned_files": [
+        "tests/test_bounds.py",
+        "tests/test_domain_contracts.py"
+      ],
+      "contract_symbols": [
+        "test_admits_callable_posture_rank_order",
+        "test_epistemic_dossier_provenance_and_cross_family_invariants"
+      ],
+      "depends_on": [
+        "scope_augur_domain"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Importing pydantic_ai_harness or network clients inside augur.domain."
+  ],
+  "open_ambiguities": []
+}

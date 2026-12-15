@@ -3,34 +3,57 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ledger-starter"
+name = "augur"
 version = "0.1.0"
-description = "JBC Edition 1.3 compliant Python starter with closed Pydantic schemas, Z3-provable contracts, and Hypothesis properties."
+description = "Domain-agnostic general research agent kernel, dual-plane Monty/MCP ConnectorPort, and Capacities v2 connector governed by JBC Edition 1.3."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
-    "icontract>=2.7.0",
-    "pydantic>=2.10.0",
+    "alloy>=0.1.0",
+    "bedrock>=0.1.0",
+    "httpx>=0.28.1",
+    "icontract>=2.7.3",
+    "jezz>=0.9.3",
+    "mcp>=2.3.0",
+    "pydantic>=2.14.4",
+    "pydantic-ai>=2.71.0",
+    "pydantic-ai-harness[codemode]>=0.80.0",
+    "pydantic-monty>=0.1.0",
 ]
+
+[tool.uv.sources]
+alloy = { git = "https://github.com/futileandstupid/alloy.git", tag = "v0.1.0" }
+bedrock = { git = "https://github.com/futileandstupid/bedrock.git", tag = "v0.1.0" }
+jezz = { git = "https://github.com/futileandstupid/jezz.git", tag = "v0.9.3" }
+
+[project.scripts]
+augur = "augur.gateway.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/augur"]
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.100.0",
-    "mypy>=1.14.0",
-    "pytest>=8.3.0",
-    "ruff>=0.9.0",
+    "hypothesis>=6.170.32",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 strict_config = true
 strict_markers = true
 
 [tool.mypy]
 python_version = "3.14"
 mypy_path = ["src"]
-packages = ["ledger_starter", "tests"]
+packages = ["augur", "tests"]
 strict = true
 plugins = ["pydantic.mypy"]
 
@@ -40,6 +63,18 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.coverage.run]
+source = ["augur"]
+branch = false
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "^\\s*\\.\\.\\.\\s*$",
+    "if __name__ == .__main__.:",
+]
 
 [tool.jezz.models]
 default = "google:gemini-3.8-flash"

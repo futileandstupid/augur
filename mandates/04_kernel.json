@@ -1,0 +1,54 @@
+{
+  "mandate_id": "MND-AUGUR-04-KERNEL",
+  "title": "Slice 4 — General Research Orchestrator, SearchProviderPort, and Falsification Lens",
+  "objective": "Implement General Research Agent orchestrator combining provider-native/pluggable SearchProviderPort, bedrock ArtifactLakePort and HybridIndexPort source archiving, Antigravity/vault model resolution, and cross-family contradiction/provenance-span falsification.",
+  "invariants": [
+    {
+      "invariant_id": "INV-008",
+      "statement": "Every archived source document writes atomically to bedrock ArtifactLakePort and HybridIndexPort prior to synthesis, and final EpistemicDossier sealing fails closed if any cited ProvenanceSpan fails byte-range or SHA-256 verification.",
+      "verification_symbol": "augur.kernel.orchestrator.run_epistemic_research"
+    },
+    {
+      "invariant_id": "INV-009",
+      "statement": "Cross-family falsification audits execute within a bounded LoopBudget on a reviewer model family distinct from the synthesis model family.",
+      "verification_symbol": "augur.kernel.falsifier.verify_dossier_claims"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_augur_kernel",
+      "owned_files": [
+        "src/augur/kernel/__init__.py",
+        "src/augur/kernel/providers.py",
+        "src/augur/kernel/search.py",
+        "src/augur/kernel/falsifier.py",
+        "src/augur/kernel/orchestrator.py"
+      ],
+      "contract_symbols": [
+        "augur.kernel.providers.resolve_runtime_research_model",
+        "augur.kernel.search.HybridWebSearchAdapter",
+        "augur.kernel.falsifier.verify_dossier_claims",
+        "augur.kernel.orchestrator.run_epistemic_research"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_augur_kernel_tests",
+      "owned_files": [
+        "tests/test_research_kernel.py"
+      ],
+      "contract_symbols": [
+        "test_research_orchestrator_provenance_and_falsification"
+      ],
+      "depends_on": [
+        "scope_augur_kernel"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Domain-specific vertical research ontologies (deferred to Stage 5)."
+  ],
+  "open_ambiguities": []
+}

@@ -1,0 +1,47 @@
+{
+  "mandate_id": "MND-AUGUR-05-GATEWAY",
+  "title": "Slice 5 — Augur CLI, Stdio MCP Server (Antigravity & Proton Lumo), and Occupancy Seal",
+  "objective": "Expose stream-injected augur CLI (research, ingest, publish, mcp, seal), workspace-jailed stdio MCP server compatible with Antigravity and Proton Lumo Desktop, and atomic workspace blueprint.json and dossier.json sealer.",
+  "invariants": [
+    {
+      "invariant_id": "INV-010",
+      "statement": "The augur CLI defaults publish to dry-run preview unless --apply is passed, writes sealed blueprint.json and dossier.json atomically via sibling temp-file replacement, and exposes strictly READ_ONLY and DRAFT_ONLY MCP tools by default.",
+      "verification_symbol": "augur.gateway.cli.run_augur_cli"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_augur_gateway",
+      "owned_files": [
+        "src/augur/gateway/__init__.py",
+        "src/augur/gateway/cli.py",
+        "src/augur/gateway/mcp_server.py",
+        "src/augur/gateway/sealer.py"
+      ],
+      "contract_symbols": [
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "augur.gateway.sealer.seal_augur_workspace"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_augur_gateway_tests",
+      "owned_files": [
+        "tests/test_gateway_cli_and_mcp.py"
+      ],
+      "contract_symbols": [
+        "test_augur_cli_dry_run_and_mcp_posture"
+      ],
+      "depends_on": [
+        "scope_augur_gateway"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Autonomous GATED_WRITE execution over MCP without explicit operator approval."
+  ],
+  "open_ambiguities": []
+}
