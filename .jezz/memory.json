@@ -51,6 +51,22 @@
         "augur.connectors.capacities.publish_dossier_to_capacities",
         "test_capacities_ingest_and_idempotent_draft_publish"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-04-KERNEL",
+      "title": "Slice 4 — General Research Orchestrator, SearchProviderPort, and Falsification Lens",
+      "artifact_digest": "ffd469b8896b4a17e9962fd99eae659e1c71a9ddbd3e325d61f1fd477d7ebf82",
+      "invariants": [
+        "INV-008 (augur.kernel.orchestrator.run_epistemic_research): Every archived source document writes atomically to bedrock ArtifactLakePort and HybridIndexPort prior to synthesis, and final EpistemicDossier sealing fails closed if any cited ProvenanceSpan fails byte-range or SHA-256 verification.",
+        "INV-009 (augur.kernel.falsifier.verify_dossier_claims): Cross-family falsification audits execute within a bounded LoopBudget on a reviewer model family distinct from the synthesis model family."
+      ],
+      "contract_symbols": [
+        "augur.kernel.providers.resolve_runtime_research_model",
+        "augur.kernel.search.HybridWebSearchAdapter",
+        "augur.kernel.falsifier.verify_dossier_claims",
+        "augur.kernel.orchestrator.run_epistemic_research",
+        "test_research_orchestrator_provenance_and_falsification"
+      ]
     }
   ],
   "architectural_notes": [],
