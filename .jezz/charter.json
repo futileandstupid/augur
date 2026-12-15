@@ -1,0 +1,504 @@
+{
+  "charter_id": "CHR-AUGUR-01",
+  "title": "Augur General Research Kernel, Dual-Plane ConnectorPort, and Capacities v2 Connector",
+  "vision": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, and non-destructive Capacities REST API 2.0 connector.",
+  "reality_probe": {
+    "detected_manifests": [
+      "pyproject.toml"
+    ],
+    "detected_languages": [
+      "python"
+    ],
+    "existing_prod_modules": 3,
+    "declared_dependencies": [
+      "alloy",
+      "bedrock",
+      "httpx",
+      "hypothesis",
+      "icontract",
+      "jezz",
+      "mcp",
+      "mypy",
+      "pydantic",
+      "pydantic_ai",
+      "pydantic_ai_harness",
+      "pydantic_monty",
+      "pytest",
+      "pytest_asyncio",
+      "pytest_cov",
+      "ruff"
+    ],
+    "available_binaries": [],
+    "missing_binaries": [],
+    "verified_packages": [],
+    "missing_packages": [],
+    "evidence_digest": "sha256:fe54565b4452146cb2877eb413fba764aeed8ec7c0dff63cc20cd24c5eb4550a"
+  },
+  "detected_triggers": [
+    "external_boundary",
+    "universal"
+  ],
+  "resolutions": [
+    {
+      "axis": "domain_ontology",
+      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort.",
+      "decided_constraints": [
+        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort."
+      ]
+    },
+    {
+      "axis": "hazard_mutation_policy",
+      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, and structural omission of Capacities DEL endpoints.",
+      "decided_constraints": [
+        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, and structural omission of Capacities DEL endpoints."
+      ]
+    },
+    {
+      "axis": "scope_and_exclusions",
+      "summary": "Five sequential mandate slices (domain, sandbox, connectors, kernel, gateway) inside src/augur/ pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0.",
+      "decided_constraints": [
+        "Five sequential mandate slices (domain, sandbox, connectors, kernel, gateway) inside src/augur/ pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0."
+      ]
+    }
+  ],
+  "hazard_policy": {
+    "mutation_posture": "read_only",
+    "allowed_uri_schemes": [
+      "pass",
+      "keychain",
+      "op",
+      "env"
+    ],
+    "requires_rollback_journal": false,
+    "rate_or_timeout_bound_sec": 30
+  },
+  "scope_exclusions": [
+    "Destructive Capacities DEL /object or DEL /block endpoints.",
+    "Stage 4 local personal bridges (Firefox, Discord, Proton Bridge).",
+    "Stage 5 vertical domain profiles and media connectors (Tidal, PocketCasts)."
+  ],
+  "mandate_queue": [
+    {
+      "mandate_id": "MND-AUGUR-01-DOMAIN",
+      "title": "Slice 1 — Augur Domain Schemas, Z3 Kernels, Routing, and Hexagonal Ports",
+      "objective": "Implement frozen Pydantic v2 schemas (EpistemicDossier, SynthesizedClaim, FalsificationVerdict, MontyResourceEnvelope, ConnectorCapabilitySpec), Z3-proved Monty bounds, posture-rank admission, and cross-family routing kernels, plus ConnectorPort and SearchProviderPort protocols in augur.domain.",
+      "invariants": [
+        {
+          "invariant_id": "INV-001",
+          "statement": "Session capability filtering admits a connector callable exclusively when callable_rank <= session_ceiling_rank across read_only (0), draft_only (1), and gated_write (2).",
+          "verification_symbol": "augur.domain.bounds.admits_callable_posture"
+        },
+        {
+          "invariant_id": "INV-002",
+          "statement": "Monty resource envelopes clamp heap memory into [4 MiB, 256 MiB], feed timeout into [50 ms, 30000 ms], recursion depth into [16, 256], and host suspensions into [1, 128] while enforcing ty static type-checking.",
+          "verification_symbol": "augur.domain.bounds.clamp_monty_memory_bytes"
+        },
+        {
+          "invariant_id": "INV-003",
+          "statement": "Every SynthesizedClaim in an EpistemicDossier links to at least one validated bedrock ProvenanceSpan and requires a distinct model family between primary synthesizer and falsification reviewer.",
+          "verification_symbol": "augur.domain.schemas.EpistemicDossier"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_domain",
+          "owned_files": [
+            "src/augur/__init__.py",
+            "src/augur/domain/__init__.py",
+            "src/augur/domain/bounds.py",
+            "src/augur/domain/ports.py",
+            "src/augur/domain/routing.py",
+            "src/augur/domain/schemas.py"
+          ],
+          "contract_symbols": [
+            "augur.domain.bounds.admits_callable_posture",
+            "augur.domain.bounds.clamp_http_timeout_sec",
+            "augur.domain.bounds.clamp_monty_memory_bytes",
+            "augur.domain.bounds.clamp_monty_duration_ms",
+            "augur.domain.bounds.clamp_monty_suspensions",
+            "augur.domain.routing.classify_model_family",
+            "augur.domain.schemas.EpistemicDossier",
+            "augur.domain.ports.ConnectorPort",
+            "augur.domain.ports.SearchProviderPort"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_domain_tests",
+          "owned_files": [
+            "tests/test_bounds.py",
+            "tests/test_domain_contracts.py"
+          ],
+          "contract_symbols": [
+            "test_admits_callable_posture_rank_order",
+            "test_epistemic_dossier_provenance_and_cross_family_invariants"
+          ],
+          "depends_on": [
+            "scope_augur_domain"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Importing pydantic_ai_harness or network clients inside augur.domain."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-02-SANDBOX",
+      "title": "Slice 2 — Monty CodeMode Firewall and Bedrock ArtifactLake Spill Capability",
+      "objective": "Implement gateway-firewalled Monty CodeMode toolset builder (FilteredToolset, ApprovalRequiredToolset, ty stub verification) and ArtifactLakeSpillCapability spilling oversized tool outputs directly to bedrock ArtifactLakePort.",
+      "invariants": [
+        {
+          "invariant_id": "INV-004",
+          "statement": "Monty session construction prunes any connector callable exceeding session_ceiling_rank, wraps gated_write callables in ApprovalRequiredToolset, and enforces zero host credential leakage across external_lookup.",
+          "verification_symbol": "augur.sandbox.monty_firewall.build_posture_scoped_toolset"
+        },
+        {
+          "invariant_id": "INV-005",
+          "statement": "Oversized tool outputs exceeding the inline character threshold spill atomically to bedrock ArtifactLakePort and return verified SHA-256 URIs and bounded previews without creating unanchored local files.",
+          "verification_symbol": "augur.sandbox.spill_capability.ArtifactLakeSpillCapability"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_sandbox",
+          "owned_files": [
+            "src/augur/sandbox/__init__.py",
+            "src/augur/sandbox/monty_firewall.py",
+            "src/augur/sandbox/spill_capability.py"
+          ],
+          "contract_symbols": [
+            "augur.sandbox.monty_firewall.build_posture_scoped_toolset",
+            "augur.sandbox.spill_capability.ArtifactLakeSpillCapability"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_sandbox_tests",
+          "owned_files": [
+            "tests/test_sandbox_firewall.py"
+          ],
+          "contract_symbols": [
+            "test_posture_pruning_and_artifact_lake_spill"
+          ],
+          "depends_on": [
+            "scope_augur_sandbox"
+          ]
+        }
+      ],
+      "required_dependencies": [
+        {
+          "package": "pydantic-monty",
+          "version_constraint": ">=0.1.0",
+          "scope": "runtime",
+          "import_root": "pydantic_monty",
+          "ecosystem": "python"
+        },
+        {
+          "package": "pydantic-ai-harness",
+          "version_constraint": ">=0.80.0",
+          "scope": "runtime",
+          "import_root": "pydantic_ai_harness",
+          "ecosystem": "python"
+        }
+      ],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Exposing pax TUI, Coder(), or ToolOutputLimits local-disk spill."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-03-CONNECTORS",
+      "title": "Slice 3 — Capacities REST API 2.0 Dual-Plane Anchor Connector",
+      "objective": "Implement Capacities REST API 2.0 ConnectorPort adapter uniting alloy ValidatedCoreEnvelope ingestion, Monty/MCP read/draft/gated-write callables, OperationalStatePort correlation-key deduplication, and structural omission of DEL endpoints.",
+      "invariants": [
+        {
+          "invariant_id": "INV-006",
+          "statement": "Capacities HTTP operations enforce clamped [1, 30]s timeouts, host-only vault token resolution, and zero DEL /object or DEL /block request methods.",
+          "verification_symbol": "augur.connectors.capacities.CapacitiesConnector"
+        },
+        {
+          "invariant_id": "INV-007",
+          "statement": "Draft dossier publications record correlation-key watermarks in bedrock OperationalStatePort via optimistic CAS so retried publications return deduplicated receipts without creating duplicate Capacities objects.",
+          "verification_symbol": "augur.connectors.capacities.publish_dossier_to_capacities"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_connectors",
+          "owned_files": [
+            "src/augur/connectors/__init__.py",
+            "src/augur/connectors/capacities.py"
+          ],
+          "contract_symbols": [
+            "augur.connectors.capacities.CapacitiesConnector",
+            "augur.connectors.capacities.publish_dossier_to_capacities"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_connectors_tests",
+          "owned_files": [
+            "tests/test_capacities_connector.py"
+          ],
+          "contract_symbols": [
+            "test_capacities_ingest_and_idempotent_draft_publish"
+          ],
+          "depends_on": [
+            "scope_augur_connectors"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Stage 4 personal local bridges (Firefox, Discord, Proton Bridge)."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-04-KERNEL",
+      "title": "Slice 4 — General Research Orchestrator, SearchProviderPort, and Falsification Lens",
+      "objective": "Implement General Research Agent orchestrator combining provider-native/pluggable SearchProviderPort, bedrock ArtifactLakePort and HybridIndexPort source archiving, Antigravity/vault model resolution, and cross-family contradiction/provenance-span falsification.",
+      "invariants": [
+        {
+          "invariant_id": "INV-008",
+          "statement": "Every archived source document writes atomically to bedrock ArtifactLakePort and HybridIndexPort prior to synthesis, and final EpistemicDossier sealing fails closed if any cited ProvenanceSpan fails byte-range or SHA-256 verification.",
+          "verification_symbol": "augur.kernel.orchestrator.run_epistemic_research"
+        },
+        {
+          "invariant_id": "INV-009",
+          "statement": "Cross-family falsification audits execute within a bounded LoopBudget on a reviewer model family distinct from the synthesis model family.",
+          "verification_symbol": "augur.kernel.falsifier.verify_dossier_claims"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_kernel",
+          "owned_files": [
+            "src/augur/kernel/__init__.py",
+            "src/augur/kernel/falsifier.py",
+            "src/augur/kernel/orchestrator.py",
+            "src/augur/kernel/providers.py",
+            "src/augur/kernel/search.py"
+          ],
+          "contract_symbols": [
+            "augur.kernel.providers.resolve_runtime_research_model",
+            "augur.kernel.search.HybridWebSearchAdapter",
+            "augur.kernel.falsifier.verify_dossier_claims",
+            "augur.kernel.orchestrator.run_epistemic_research"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_kernel_tests",
+          "owned_files": [
+            "tests/test_research_kernel.py"
+          ],
+          "contract_symbols": [
+            "test_research_orchestrator_provenance_and_falsification"
+          ],
+          "depends_on": [
+            "scope_augur_kernel"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Domain-specific vertical research ontologies (deferred to Stage 5)."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-05-GATEWAY",
+      "title": "Slice 5 — Augur CLI, Stdio MCP Server (Antigravity & Proton Lumo), and Occupancy Seal",
+      "objective": "Expose stream-injected augur CLI (research, ingest, publish, mcp, seal), workspace-jailed stdio MCP server compatible with Antigravity and Proton Lumo Desktop, and atomic workspace blueprint.json and dossier.json sealer.",
+      "invariants": [
+        {
+          "invariant_id": "INV-010",
+          "statement": "The augur CLI defaults publish to dry-run preview unless --apply is passed, writes sealed blueprint.json and dossier.json atomically via sibling temp-file replacement, and exposes strictly READ_ONLY and DRAFT_ONLY MCP tools by default.",
+          "verification_symbol": "augur.gateway.cli.run_augur_cli"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_gateway",
+          "owned_files": [
+            "src/augur/gateway/__init__.py",
+            "src/augur/gateway/cli.py",
+            "src/augur/gateway/mcp_server.py",
+            "src/augur/gateway/sealer.py"
+          ],
+          "contract_symbols": [
+            "augur.gateway.cli.run_augur_cli",
+            "augur.gateway.mcp_server.build_augur_mcp_server",
+            "augur.gateway.sealer.seal_augur_workspace"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_gateway_tests",
+          "owned_files": [
+            "tests/test_gateway_cli_and_mcp.py"
+          ],
+          "contract_symbols": [
+            "test_augur_cli_dry_run_and_mcp_posture"
+          ],
+          "depends_on": [
+            "scope_augur_gateway"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Autonomous GATED_WRITE execution over MCP without explicit operator approval."
+      ],
+      "open_ambiguities": []
+    }
+  ],
+  "mandate_dependencies": [],
+  "lot_line_assessments": [
+    {
+      "mandate_id": "MND-AUGUR-01-DOMAIN",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 6,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 5,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 1,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-02-SANDBOX",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 6,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 3,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "sensitive_context",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [
+        "sensitive_context"
+      ],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-03-CONNECTORS",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 5,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 2,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "external_boundary",
+        "sensitive_context",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [
+        "sensitive_context"
+      ],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-04-KERNEL",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 8,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 5,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "sensitive_context",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [
+        "sensitive_context"
+      ],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-05-GATEWAY",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 7,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 4,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    }
+  ],
+  "charter_seal": "sha256:7762bf6bfb480c87ec7a67565ce075280881ff35515ce4f99d8e3f53ed6e5bef"
+}

@@ -1,9 +1,23 @@
 {
+  "jezz-pce-pretool-gate": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "REPO_ROOT=\"$(CDPATH= cd -- \"${PLUGIN_ROOT:-.}/../../..\" && pwd)\"; PY_BIN=\"$REPO_ROOT/.venv/bin/python\"; if [ -x \"$PY_BIN\" ]; then exec \"$PY_BIN\" -m jezz.hooks pre-tool --root \"$REPO_ROOT\"; fi; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; [ -x \"$JEZZ_BIN\" ] || JEZZ_BIN=jezz; exec \"$JEZZ_BIN\" hook pre-tool --root \"$REPO_ROOT\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
   "jezz-jbc-stop-gate": {
     "Stop": [
       {
         "type": "command",
-        "command": "REPO_ROOT=\"$(CDPATH= cd -- \"${PLUGIN_ROOT:-.}/../../..\" && pwd)\"; if [ -x \"$REPO_ROOT/.venv/bin/jezz\" ]; then exec \"$REPO_ROOT/.venv/bin/jezz\" hook stop --root \"$REPO_ROOT\"; elif command -v jezz >/dev/null 2>&1; then exec jezz hook stop --root \"$REPO_ROOT\"; fi",
+        "command": "REPO_ROOT=\"$(CDPATH= cd -- \"${PLUGIN_ROOT:-.}/../../..\" && pwd)\"; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; [ -x \"$JEZZ_BIN\" ] || JEZZ_BIN=jezz; exec \"$JEZZ_BIN\" hook stop --root \"$REPO_ROOT\"",
         "timeout": 15
       }
     ]

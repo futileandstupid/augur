@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: jbc-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   jbc-gate:
     name: Enforce JBC v1.3, Blueprint LVS, Z3 Contracts, & Python Suite
@@ -18,25 +22,31 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository with full Git graph
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
       - name: Install Python 3.14 and sync dependencies
         run: |
           uv python install 3.14
-          uv sync --all-groups
+          uv sync --locked --all-groups
 
-      - name: Run Ruff, Mypy, and Pytest + Hypothesis
+      - name: Run Ruff, Mypy --strict, and Pytest + Hypothesis (92% coverage)
         run: |
           uv run ruff check .
+          uv run ruff format --check .
           uv run mypy .
-          uv run pytest
+          uv run pytest --cov=augur --cov-fail-under=92
+
+      - name: Enforce Pure Deductive Z3 Kernel Proofs
+        run: |
+          uv run jezz prove . --symbol admits_callable_posture --require-deductive
+          uv run jezz prove . --symbol clamp_http_timeout_sec --require-deductive
 
       - name: Enforce Jezz JBC v1.3, Blueprint LVS, and Z3 Contract Proof Gate
         uses: futileandstupid/jezz@v0.9.3
@@ -44,4 +54,4 @@ jobs:
           mode: ${{ github.event_name == 'pull_request' && 'both' || 'full' }}
           language: "python"
           blueprint-target: "blueprint.json"
-          prove: "require-deductive"
+          prove: "check"

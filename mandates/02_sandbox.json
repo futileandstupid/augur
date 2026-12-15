@@ -1,0 +1,65 @@
+{
+  "mandate_id": "MND-AUGUR-02-SANDBOX",
+  "title": "Slice 2 — Monty CodeMode Firewall and Bedrock ArtifactLake Spill Capability",
+  "objective": "Implement gateway-firewalled Monty CodeMode toolset builder (FilteredToolset, ApprovalRequiredToolset, ty stub verification) and ArtifactLakeSpillCapability spilling oversized tool outputs directly to bedrock ArtifactLakePort.",
+  "invariants": [
+    {
+      "invariant_id": "INV-004",
+      "statement": "Monty session construction prunes any connector callable exceeding session_ceiling_rank, wraps gated_write callables in ApprovalRequiredToolset, and enforces zero host credential leakage across external_lookup.",
+      "verification_symbol": "augur.sandbox.monty_firewall.build_posture_scoped_toolset"
+    },
+    {
+      "invariant_id": "INV-005",
+      "statement": "Oversized tool outputs exceeding the inline character threshold spill atomically to bedrock ArtifactLakePort and return verified SHA-256 URIs and bounded previews without creating unanchored local files.",
+      "verification_symbol": "augur.sandbox.spill_capability.ArtifactLakeSpillCapability"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_augur_sandbox",
+      "owned_files": [
+        "src/augur/sandbox/__init__.py",
+        "src/augur/sandbox/monty_firewall.py",
+        "src/augur/sandbox/spill_capability.py"
+      ],
+      "contract_symbols": [
+        "augur.sandbox.monty_firewall.build_posture_scoped_toolset",
+        "augur.sandbox.spill_capability.ArtifactLakeSpillCapability"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_augur_sandbox_tests",
+      "owned_files": [
+        "tests/test_sandbox_firewall.py"
+      ],
+      "contract_symbols": [
+        "test_posture_pruning_and_artifact_lake_spill"
+      ],
+      "depends_on": [
+        "scope_augur_sandbox"
+      ]
+    }
+  ],
+  "required_dependencies": [
+    {
+      "package": "pydantic-monty",
+      "version_constraint": ">=0.1.0",
+      "scope": "runtime",
+      "import_root": "pydantic_monty",
+      "ecosystem": "python"
+    },
+    {
+      "package": "pydantic-ai-harness",
+      "version_constraint": ">=0.80.0",
+      "scope": "runtime",
+      "import_root": "pydantic_ai_harness",
+      "ecosystem": "python"
+    }
+  ],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Exposing pax TUI, Coder(), or ToolOutputLimits local-disk spill."
+  ],
+  "open_ambiguities": []
+}

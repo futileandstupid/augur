@@ -1,18 +1,14 @@
-# Project Instructions — JBC Edition 1.3 Python Workspace
+# `augur` — Statutory Workspace Instructions
 
-## Methodology & Architecture
-- Govern engineering work via **Permit-and-Contract Engineering (`PCE`)** and **Jezz Software Building Code (`JBC` Edition 1.3)**. Never frame deliverables around Agile user stories (`As a ..., I want ...`), "SDD", or Markdown task checklists (`- [ ]`).
-- Maintain strict compartment isolation enforced by [`blueprint.json`](blueprint.json) Layout-vs-Schematic (`LVS`):
-  - **`src/<pkg>/domain/`** — Pure domain logic, closed Pydantic models (`STRICT_FROZEN_CONFIG`: `extra="forbid"`, `frozen=True`, `strict=True`, `allow_inf_nan=False`), `@validate_call` / `@jezz_callable` runtime circuit breakers, and Z3-provable `@icontract` preconditions/postconditions.
-  - **`src/<pkg>/gateway/`** — Untrusted I/O and wire boundary adapters routing strictly through `domain`'s public `__init__.py` barrel exports.
-- Never hardcode host filesystem paths (`JBC-SEC-006`). Compute paths dynamically via `Path(__file__).resolve()`, `importlib.resources`, `tmp_path`, or `ContainedPath.from_parts(...)`.
+## Role & Topological Dependencies
+`futileandstupid/augur` depends downward on `jezz@v0.9.3`, `bedrock@v0.1.0`, and `alloy@v0.1.0` under **Permit-and-Contract Engineering (`PCE`)** and **Jezz Software Building Code (`JBC` Edition 1.3)**:
+- Zero hardcoded filesystem paths (`JBC-SEC-006`), personal Capacities `space_id`s, or API secrets (`JBC-SEC-002`). All host paths derive from `ContainedPath` anchors; all tokens resolve via `CredentialVaultUriRef` (`pass://`, `keychain://`, `op://`, `env://`).
+- `pydantic-ai-harness[codemode]` (`CodeMode` over `pydantic-monty`) is isolated strictly inside `augur/sandbox` (`0` `pydantic_ai_harness` imports in `augur/domain`), and oversized tool outputs spill directly to `bedrock`'s content-addressed `ArtifactLakePort` (`WrapToolExecuteHandler`), never `.pydantic-ai-harness/tool-output/`.
+- Capacities REST API 2.0 (`https://api.capacities.io`) structurally omits `DEL /object` and `DEL /block` endpoints and enforces correlation-key deduplication via `bedrock`'s `OperationalStatePort`.
 
-## Statutory Verification Commands
-- **Native Lint, Strict Types, & Hypothesis Suite:**
-  `uv run ruff check . && uv run mypy . && uv run pytest`
-- **JBC Edition 1.3 Static Inspection:**
-  `uvx --from git+https://github.com/futileandstupid/jezz@v0.9.3 jezz inspect .`
-- **Z3 Deductive Contract Proof Discharge:**
-  `uvx --from git+https://github.com/futileandstupid/jezz@v0.9.3 jezz prove . --require-deductive`
-- **Blueprint CAD & LVS Equivalence Gate (Refresh `blueprint.json` When Modifying Boundaries):**
-  `uvx --from git+https://github.com/futileandstupid/jezz@v0.9.3 jezz blueprint . --verify-target blueprint.json`
+## Compartment Topology (`src/augur/`)
+- `augur/domain` — Frozen Pydantic v2 schemas (`EpistemicDossier`, `SynthesizedClaim`, `FalsificationVerdict`, `MontyResourceEnvelope`, `ConnectorCapabilitySpec`), Z3-proved Monty bounds, posture-rank admission, & cross-family routing kernels, and `ConnectorPort` / `SearchProviderPort` protocols.
+- `augur/sandbox` — Monty `CodeMode` toolset firewall (`FilteredToolset`, `ApprovalRequiredToolset`, `ty` stubs) and `ArtifactLakeSpillCapability`.
+- `augur/connectors` — Capacities REST API 2.0 Dual-Plane Connector (`alloy` `CoreEvent` ingest + Monty/MCP interactive callables).
+- `augur/kernel` — General Research Agent orchestrator (`SearchProviderPort`, `bedrock` snapshot archiving, cross-family claim-falsification lens, `antigravity:*` / vault model resolver).
+- `augur/gateway` — `augur` CLI (`research`, `ingest`, `publish [--apply]`, `mcp`, `seal`) and stdio MCP server (compatible with Antigravity and Proton Lumo Desktop).

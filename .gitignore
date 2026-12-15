@@ -8,3 +8,6 @@ __pycache__/
 dist/
 *.egg-info/
 blueprint.html
+.idea/
+/skills/
+.jezz/active_permit.json
