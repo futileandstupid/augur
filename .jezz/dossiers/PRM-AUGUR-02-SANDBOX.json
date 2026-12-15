@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-02-SANDBOX",
+  "mandate_id": "MND-AUGUR-02-SANDBOX",
+  "head_sha": "40bd09019e26d134b555eb042b40cf22896cb613",
+  "red_attestation_digest": "sha256:7823e2117d22c441148260c9685361187a895ef9cda92f43bd5e467a6bc0e325",
+  "green_test_digest": "sha256:2b43899e2400d1f111fb78a48b95be0d7966e15d54a0a3557a84acfd38e1bfde",
+  "artifact_digest": "sha256:25cb3852d34561a274b0d7f20eb5471c7149666f69e2c7fb39428f6117009628",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-02-SANDBOX.json",
+  "contract_obligations_checked": 1,
+  "sealed_at_iso": "2026-12-15T03:04:40Z",
+  "receipt_seal": "sha256:ae66df5c8c0627d11fea3f1632fa446888cdc5f317f2f37db7810c6b90a0a22b"
+}
