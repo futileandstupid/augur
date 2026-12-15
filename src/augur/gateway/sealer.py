@@ -42,6 +42,7 @@ from pydantic import Field
 type GuardedGateRunner = Annotated[DynamicGatePort, InstanceGuard(DynamicGatePort)]
 type SealedArtifactText = Annotated[str, Field(max_length=16_777_216)]
 
+_MAX_SEALED_ARTIFACT_BYTES: Final[int] = 16_777_216
 _EXPECTED_CHARTER_ID: Final[str] = "CHR-AUGUR-01"
 _BLUEPRINT_TITLE: Final[str] = "futileandstupid/augur"
 _SCOPE_IDS: Final[tuple[str, ...]] = (
@@ -69,9 +70,66 @@ def atomic_write_contained_text(
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_cp.resolved_path, target.resolved_path)
-    except OSError:
+    except BaseException:
         with contextlib.suppress(OSError):
             tmp_cp.resolved_path.unlink(missing_ok=True)
+        raise
+
+
+def _atomic_write_contained_bytes(target: ContainedPath, payload: bytes) -> None:
+    parent_dir = target.resolved_path.parent
+    parent_dir.mkdir(parents=True, exist_ok=True)
+    tmp_name = f".{target.resolved_path.name}.{os.getpid()}.{uuid.uuid4().hex[:12]}.tmp"
+    tmp_cp = ContainedPath.from_parts(parent_dir, tmp_name)
+    try:
+        with tmp_cp.resolved_path.open("wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_cp.resolved_path, target.resolved_path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp_cp.resolved_path.unlink(missing_ok=True)
+        raise
+
+
+def _snapshot_prior_bytes(target: ContainedPath) -> bytes | None:
+    if not target.resolved_path.is_file():
+        return None
+    with target.resolved_path.open("rb") as handle:
+        raw = handle.read(_MAX_SEALED_ARTIFACT_BYTES + 1)
+    if len(raw) > _MAX_SEALED_ARTIFACT_BYTES:
+        msg = (
+            f"Existing '{target.relative_posix}' exceeds maximum snapshot size "
+            f"({_MAX_SEALED_ARTIFACT_BYTES} bytes)."
+        )
+        raise ValueError(msg)
+    return raw
+
+
+def _rollback_blueprint_file(
+    blueprint_path: ContainedPath,
+    prior_bytes: bytes | None,
+) -> None:
+    with contextlib.suppress(OSError):
+        if prior_bytes is None:
+            blueprint_path.resolved_path.unlink(missing_ok=True)
+        else:
+            _atomic_write_contained_bytes(blueprint_path, prior_bytes)
+
+
+def _write_sealed_pair_transactional(
+    blueprint_path: ContainedPath,
+    blueprint_text: str,
+    dossier_path: ContainedPath,
+    dossier_text: str,
+) -> None:
+    prior_bp_bytes = _snapshot_prior_bytes(blueprint_path)
+    atomic_write_contained_text(blueprint_path, blueprint_text)
+    try:
+        atomic_write_contained_text(dossier_path, dossier_text)
+    except BaseException:
+        _rollback_blueprint_file(blueprint_path, prior_bp_bytes)
         raise
 
 
@@ -216,9 +274,13 @@ def seal_augur_workspace(
     blueprint_rel: IdentifierStr = "blueprint.json",
     gate_runner: GuardedGateRunner | None = None,
 ) -> DossierAuditReport:
-    """Extract blueprint.json and seal dossier.json atomically to OCCUPANCY_SEALED (INV-010)."""
+    """Extract blueprint.json and seal dossier.json atomically inside workspace_root."""
     resolved_root = workspace_root.resolve()
-    out_anchor = output_dir.resolve() if output_dir is not None else resolved_root
+    out_anchor = (
+        ContainedPath.from_parts(resolved_root, output_dir).resolved_path
+        if output_dir is not None
+        else resolved_root
+    )
     charter_path = ContainedPath.from_parts(resolved_root, charter_rel)
     dossier_path = ContainedPath.from_parts(out_anchor, dossier_rel)
     blueprint_path = ContainedPath.from_parts(out_anchor, blueprint_rel)
@@ -251,6 +313,10 @@ def seal_augur_workspace(
         msg = f"PCE dossier audit failed:\n{audit.to_markdown()[:800]}"
         raise ValueError(msg)
 
-    atomic_write_contained_text(blueprint_path, bp.model_dump_json(indent=2) + "\n")
-    atomic_write_contained_text(dossier_path, dossier.model_dump_json(indent=2) + "\n")
+    _write_sealed_pair_transactional(
+        blueprint_path,
+        bp.model_dump_json(indent=2) + "\n",
+        dossier_path,
+        dossier.model_dump_json(indent=2) + "\n",
+    )
     return audit

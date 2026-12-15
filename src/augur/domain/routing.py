@@ -78,12 +78,12 @@ def _validate_model_spec(model_spec: str) -> tuple[str, str]:
 
 def _infer_family_from_slug(slug: str) -> str | None:
     leaf = slug.rsplit("/", maxsplit=1)[-1]
-    vendor_head = slug.split("/", maxsplit=1)[0] if "/" in slug else ""
-    if vendor_head in _DIRECT_PROVIDER_FAMILIES:
-        return _DIRECT_PROVIDER_FAMILIES[vendor_head]
     for token_prefix, family in _SLUG_FAMILY_PREFIXES:
         if leaf.startswith(token_prefix):
             return family
+    vendor_head = slug.split("/", maxsplit=1)[0] if "/" in slug else ""
+    if vendor_head in _DIRECT_PROVIDER_FAMILIES:
+        return _DIRECT_PROVIDER_FAMILIES[vendor_head]
     return None
 
 
@@ -97,15 +97,15 @@ def is_antigravity_model_spec(model_spec: IdentifierStr) -> bool:
 @jezz_callable
 @icontract.ensure(lambda result: len(result) >= 1)
 def classify_model_family(model_spec: IdentifierStr) -> IdentifierStr:
-    """Classify ``model_spec`` into its canonical vendor model family (INV-003, INV-009)."""
+    """Classify ``model_spec`` into its canonical vendor family (INV-003, INV-009, INV-011)."""
     prefix, slug = _validate_model_spec(model_spec)
+    inferred = _infer_family_from_slug(slug)
+    if inferred is not None:
+        return inferred
     normalized_prefix = prefix.removeprefix("gateway/") if prefix.startswith("gateway/") else prefix
     direct = _DIRECT_PROVIDER_FAMILIES.get(normalized_prefix)
     if direct is not None:
         return direct
-    inferred = _infer_family_from_slug(slug)
-    if inferred is not None:
-        return inferred
     return normalized_prefix
 
 

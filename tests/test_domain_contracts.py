@@ -158,6 +158,73 @@ def test_classify_model_family_across_loopback_and_direct_providers() -> None:
     )
 
 
+def test_foreign_hosted_model_family_classification() -> None:
+    """Foreign-hosted models classify under the underlying vendor family (INV-011)."""
+    assert classify_model_family("google-vertex:claude-sonnet-4-5") == "anthropic"
+    assert classify_model_family("google-cloud:claude-opus-4-6") == "anthropic"
+    assert classify_model_family("openai-chat:deepseek-r1") == "deepseek"
+    assert classify_model_family("antigravity:claude-sonnet-4-5") == "anthropic"
+    assert classify_model_family("gateway/google-vertex:claude-sonnet-4-5") == "anthropic"
+    assert classify_model_family("google-vertex:medlm-large") == "google"
+    assert (
+        are_distinct_model_families(
+            "google-vertex:claude-sonnet-4-5",
+            "anthropic:claude-sonnet-4-5",
+        )
+        is False
+    )
+    assert (
+        are_distinct_model_families(
+            "openai-chat:deepseek-r1",
+            "deepseek:deepseek-chat",
+        )
+        is False
+    )
+
+
+@given(
+    transport_prefix=st.sampled_from(
+        (
+            "google",
+            "google-cloud",
+            "google-vertex",
+            "google-gla",
+            "openai",
+            "openai-chat",
+            "openai-responses",
+            "anthropic",
+            "antigravity",
+            "openrouter",
+            "gateway/google-vertex",
+            "gateway/openai",
+        )
+    ),
+    vendor_case=st.sampled_from(
+        (
+            ("claude-sonnet-4-5", "anthropic"),
+            ("anthropic/claude-opus-4-6", "anthropic"),
+            ("gemini-3.8-pro", "google"),
+            ("gemma-3-27b", "google"),
+            ("gpt-5", "openai"),
+            ("o3-mini", "openai"),
+            ("deepseek-r1", "deepseek"),
+            ("mistral-large-latest", "mistral"),
+            ("grok-4", "xai"),
+            ("command-a", "cohere"),
+            ("llama-3.3-70b", "meta"),
+            ("qwen-3-coder", "qwen"),
+        )
+    ),
+)
+def test_foreign_hosted_vendor_slug_precedence_property(
+    transport_prefix: str,
+    vendor_case: tuple[str, str],
+) -> None:
+    """Slug vendor inference precedes hosting transport prefix across combinations (INV-011)."""
+    slug, expected_family = vendor_case
+    assert classify_model_family(f"{transport_prefix}:{slug}") == expected_family
+
+
 def test_classify_model_family_rejects_malformed_or_secret_specs() -> None:
     """Whitespace, control characters, or credential URIs fail closed."""
     with pytest.raises(ValueError, match="whitespace"):
@@ -390,7 +457,9 @@ async def test_connector_and_search_ports_and_domain_import_isolation() -> None:
     domain_dir = Path(__file__).resolve().parents[1] / "src" / "augur" / "domain"
     forbidden = {"pydantic_ai_harness", "httpx", "mcp", "subprocess", "socket"}
     for py_file in sorted(domain_dir.glob("*.py")):
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=py_file.name)
+        source_text = py_file.read_text(encoding="utf-8")
+        assert all(len(line) <= 100 for line in source_text.splitlines())
+        tree = ast.parse(source_text, filename=py_file.name)
         imported_roots = {
             node.module.split(".", maxsplit=1)[0]
             for node in ast.walk(tree)

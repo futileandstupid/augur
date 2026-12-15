@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-06-02-CONNECTORS",
+  "mandate_id": "MND-AUGUR-06-02-CONNECTORS",
+  "head_sha": "34d10119b16cea2faa59507f34fbd36fa8d17fcb",
+  "red_attestation_digest": "",
+  "green_test_digest": "sha256:6b8d4000785269232d63c832f5456c313749f93f2833f47161cdf793aa4cdc4d",
+  "artifact_digest": "sha256:dfc98eacd40693e0687644d6a1ea01df84fc4362483981aaad58f2d4e7caa324",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-06-02-CONNECTORS.json",
+  "contract_obligations_checked": 8,
+  "sealed_at_iso": "2026-12-15T15:37:07Z",
+  "receipt_seal": "sha256:744c2b7e2f021737b677511207218675f352538e2fd551be826ec26ce67a6fd2"
+}

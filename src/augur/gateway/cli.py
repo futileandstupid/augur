@@ -7,7 +7,7 @@ import io
 import sys
 from collections.abc import Coroutine, Sequence
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Final
 
 import httpx
 from alloy.domain import ValidatedCoreEnvelope
@@ -24,6 +24,7 @@ from jezz.guards import (
     STRICT_FROZEN_CONFIG,
     WIRE_TUPLE_VALIDATOR,
     ContainedPath,
+    FiniteFloat,
     IdentifierStr,
     InstanceGuard,
     NonNegativeInt,
@@ -60,6 +61,9 @@ type GuardedIndexPort = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort
 type GuardedStatePort = Annotated[OperationalStatePort, InstanceGuard(OperationalStatePort)]
 type GuardedConnector = Annotated[ConnectorPort, InstanceGuard(ConnectorPort)]
 type GuardedHttpClient = Annotated[httpx.AsyncClient, InstanceGuard(httpx.AsyncClient)]
+type BoundedCliTimeoutSec = Annotated[FiniteFloat, Field(gt=0.0, le=120.0)]
+
+_CLI_CORO_TIMEOUT_SEC: Final[float] = 120.0
 
 
 class AugurCliDependencies(BaseModel):
@@ -81,6 +85,7 @@ class AugurCliDependencies(BaseModel):
     synthesizer_model_override: GuardedProviderModel | None = None
     falsifier_model_override: GuardedProviderModel | None = None
     gate_runner_override: GuardedGateRunner | None = None
+    cli_timeout_sec: BoundedCliTimeoutSec = _CLI_CORO_TIMEOUT_SEC
 
 
 class CliIngestReport(BaseModel):
@@ -116,14 +121,30 @@ def _emit(stream: io.TextIOBase, text: str) -> None:
     stream.flush()
 
 
-def _run_coro_sync[T](coro: Coroutine[object, object, T]) -> T:
+async def _await_with_deadline[T](
+    coro: Coroutine[object, object, T],
+    timeout_sec: float,
+) -> T:
+    return await asyncio.wait_for(coro, timeout=timeout_sec)
+
+
+def _run_coro_sync[T](
+    coro: Coroutine[object, object, T],
+    *,
+    timeout_sec: float = _CLI_CORO_TIMEOUT_SEC,
+) -> T:
+    effective_timeout = min(_CLI_CORO_TIMEOUT_SEC, max(0.001, float(timeout_sec)))
+    bounded = _await_with_deadline(coro, effective_timeout)
     try:
         _ = asyncio.get_running_loop()
     except RuntimeError:
-        return asyncio.run(coro)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(asyncio.run, coro)
-        return future.result(timeout=120.0)
+        return asyncio.run(bounded)
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        future = pool.submit(asyncio.run, bounded)
+        return future.result(timeout=effective_timeout)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _add_research_and_ingest_parsers(
@@ -202,6 +223,10 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_coro_timeout(deps: AugurCliDependencies | None) -> float:
+    return deps.cli_timeout_sec if deps is not None else _CLI_CORO_TIMEOUT_SEC
+
+
 def _handle_research(
     args: argparse.Namespace,
     root: Path,
@@ -240,7 +265,8 @@ def _handle_research(
                 deps.synthesizer_model_override if deps is not None else None
             ),
             falsifier_runtime_model=(deps.falsifier_model_override if deps is not None else None),
-        )
+        ),
+        timeout_sec=_resolve_coro_timeout(deps),
     )
     rendered = dossier.model_dump_json(indent=2)
     if args.output_rel is not None:
@@ -287,7 +313,10 @@ def _handle_ingest(
     stdout: io.TextIOBase,
 ) -> int:
     connector = _resolve_cli_connector(args, root, deps)
-    envelopes = _run_coro_sync(connector.ingest_batch(limit=int(args.limit)))
+    envelopes = _run_coro_sync(
+        connector.ingest_batch(limit=int(args.limit)),
+        timeout_sec=_resolve_coro_timeout(deps),
+    )
     report = CliIngestReport(
         connector_id=connector.connector_id,
         envelopes_ingested=len(envelopes),
@@ -337,7 +366,8 @@ def _handle_publish(
             secret_provider=(deps.secret_provider if deps is not None else None),
             target_mode=mode,
             http_client=(deps.http_client if deps is not None else None),
-        )
+        ),
+        timeout_sec=_resolve_coro_timeout(deps),
     )
     applied_report = CliPublishReport(
         dry_run=False,
@@ -365,7 +395,11 @@ def _dispatch_cli(
     if args.command == "publish":
         return _handle_publish(args, root, deps, stdout)
     if args.command == "mcp":
-        mcp_root = args.mcp_root if args.mcp_root is not None else root
+        mcp_root = (
+            ContainedPath.from_parts(root, args.mcp_root).resolved_path
+            if args.mcp_root is not None
+            else root
+        )
         mcp_deps = (
             AugurMcpDependencies(
                 search_provider=deps.search_provider,
