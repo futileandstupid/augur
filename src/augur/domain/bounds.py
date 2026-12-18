@@ -9,6 +9,7 @@ from pydantic import Field
 
 type MutationPostureRank = Annotated[int, Field(ge=0, le=2)]
 type BoundedHttpTimeoutSec = Annotated[int, Field(ge=1, le=30)]
+type BoundedAgentTurnTimeoutSec = Annotated[int, Field(ge=5, le=300)]
 type BoundedMontyMemoryBytes = Annotated[int, Field(ge=4_194_304, le=268_435_456)]
 type BoundedMontyDurationMs = Annotated[int, Field(ge=50, le=30_000)]
 type BoundedMontyRecursionDepth = Annotated[int, Field(ge=16, le=256)]
@@ -16,6 +17,8 @@ type BoundedMontySuspensions = Annotated[int, Field(ge=1, le=128)]
 
 MIN_HTTP_TIMEOUT_SEC: Final[int] = 1
 MAX_HTTP_TIMEOUT_SEC: Final[int] = 30
+MIN_AGENT_TURN_TIMEOUT_SEC: Final[int] = 5
+MAX_AGENT_TURN_TIMEOUT_SEC: Final[int] = 300
 MIN_MONTY_MEMORY_BYTES: Final[int] = 4_194_304
 MAX_MONTY_MEMORY_BYTES: Final[int] = 268_435_456
 MIN_MONTY_DURATION_MS: Final[int] = 50
@@ -54,6 +57,18 @@ def clamp_http_timeout_sec(timeout_sec: NonNegativeInt) -> BoundedHttpTimeoutSec
         return 1
     if timeout_sec > 30:
         return 30
+    return timeout_sec
+
+
+@jezz_callable
+@icontract.require(lambda timeout_sec: timeout_sec >= 0)
+@icontract.ensure(lambda result: 5 <= result <= 300)
+def clamp_agent_turn_timeout_sec(timeout_sec: NonNegativeInt) -> BoundedAgentTurnTimeoutSec:
+    """Clamp LLM synthesis and falsification turn timeout seconds into ``[5, 300]`` (INV-021)."""
+    if timeout_sec < 5:
+        return 5
+    if timeout_sec > 300:
+        return 300
     return timeout_sec
 
 

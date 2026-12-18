@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Sequence
-from typing import Annotated, Final
+from typing import Annotated, Final, TypedDict, Unpack
 
 from bedrock.domain import IndexedPassage, ProvenanceSpan
 from jezz.agents.providers import GuardedProviderModel
@@ -14,20 +14,22 @@ from jezz.guards import (
     NonEmptyStr,
     jezz_callable,
 )
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, with_config
 from pydantic_ai import Agent
 
 from augur.domain import (
+    BoundedAgentTurnTimeoutSec,
     ClaimDisposition,
     FalsificationVerdict,
     SynthesizedClaim,
     are_distinct_model_families,
+    clamp_agent_turn_timeout_sec,
     classify_model_family,
 )
 from augur.kernel.providers import resolve_runtime_research_model
 
 type ClaimBatchSeq = Annotated[Sequence[SynthesizedClaim], Field(min_length=1, max_length=128)]
-type PassageBatchSeq = Annotated[Sequence[IndexedPassage], Field(min_length=1, max_length=512)]
+type PassageBatchSeq = Annotated[Sequence[IndexedPassage], Field(min_length=1, max_length=1_000)]
 type BoundedAuditSteps = Annotated[int, Field(ge=1, le=256)]
 
 
@@ -44,12 +46,28 @@ type WireClaimDisposition = Annotated[
     BeforeValidator(_coerce_claim_disposition),
 ]
 
-_AUDIT_STEP_TIMEOUT_SEC: Final[float] = 30.0
+_DEFAULT_AGENT_TURN_TIMEOUT_SEC: Final[int] = 120
+_SPAN_CONTEXT_PAD_BYTES: Final[int] = 512
+_AUDIT_OPTIONS_CONFIG: Final[ConfigDict] = ConfigDict(
+    extra="forbid",
+    strict=True,
+    allow_inf_nan=False,
+    arbitrary_types_allowed=True,
+)
 _FALSIFIER_INSTRUCTIONS: Final[str] = (
     "You are an independent epistemic falsification auditor. Attempt to refute the candidate "
     "claim strictly against the archived source passages and byte spans. Classify the claim as "
     "'supported', 'contested', or 'refuted' with concise evidence-backed rationale."
 )
+
+
+@with_config(_AUDIT_OPTIONS_CONFIG)
+class FalsificationAuditOptions(TypedDict, total=False):
+    """Optional runtime model, step budget, and turn deadline for ``verify_dossier_claims``."""
+
+    reviewer_runtime_model: GuardedProviderModel | None
+    max_audit_steps: BoundedAuditSteps
+    agent_timeout_sec: BoundedAgentTurnTimeoutSec
 
 
 class ClaimAuditDecision(BaseModel):
@@ -66,19 +84,98 @@ class ClaimAuditDecision(BaseModel):
     ] = ()
 
 
+def _rewind_utf8_offset(buf: bytes, pos: int) -> int:
+    idx = min(len(buf), max(0, pos))
+    for _ in range(4):
+        if idx <= 0 or idx >= len(buf) or (buf[idx] & 0xC0) != 0x80:
+            break
+        idx -= 1
+    return idx
+
+
+def _advance_utf8_offset(buf: bytes, pos: int) -> int:
+    idx = min(len(buf), max(0, pos))
+    for _ in range(4):
+        if idx >= len(buf) or (buf[idx] & 0xC0) != 0x80:
+            break
+        idx += 1
+    return idx
+
+
+def _merge_artifact_segments(
+    uri_passages: Sequence[IndexedPassage],
+) -> list[tuple[int, bytes, str]]:
+    ordered = sorted(
+        uri_passages,
+        key=lambda p: (p.provenance.start_byte, p.provenance.end_byte),
+    )
+    merged: list[tuple[int, bytearray, str]] = []
+    for passage in ordered:
+        p_start = passage.provenance.start_byte
+        p_raw = passage.text.encode("utf-8")
+        p_sha = passage.provenance.artifact_sha256
+        if not merged or p_start > merged[-1][0] + len(merged[-1][1]):
+            merged.append((p_start, bytearray(p_raw), p_sha))
+            continue
+        cur_start, cur_buf, _ = merged[-1]
+        overlap = (cur_start + len(cur_buf)) - p_start
+        if len(p_raw) > overlap:
+            cur_buf.extend(p_raw[overlap:])
+    return [(start, bytes(buf), sha) for start, buf, sha in merged]
+
+
+def _extract_span_window_lines(
+    span: ProvenanceSpan,
+    segments: Sequence[tuple[int, bytes, str]],
+) -> list[str]:
+    lines: list[str] = []
+    for seg_start, seg_bytes, seg_sha in segments:
+        seg_end = seg_start + len(seg_bytes)
+        if seg_end <= span.start_byte or seg_start >= span.end_byte:
+            continue
+        win_start = max(seg_start, span.start_byte - _SPAN_CONTEXT_PAD_BYTES)
+        win_end = min(seg_end, span.end_byte + _SPAN_CONTEXT_PAD_BYTES)
+        local_start = _rewind_utf8_offset(seg_bytes, win_start - seg_start)
+        local_end = _advance_utf8_offset(seg_bytes, win_end - seg_start)
+        excerpt = seg_bytes[local_start:local_end].decode("utf-8", errors="replace")
+        actual_start = seg_start + local_start
+        actual_end = seg_start + local_end
+        lines.append(
+            f"- [{span.artifact_uri} sha256={seg_sha} "
+            f"cited_bytes={span.start_byte}..{span.end_byte} "
+            f"bytes={actual_start}..{actual_end}]: {excerpt}"
+        )
+    return lines
+
+
 def _format_audit_prompt(
     claim: SynthesizedClaim,
     passages: Sequence[IndexedPassage],
 ) -> str:
-    cited_uris = {s.artifact_uri for s in claim.provenance_spans}
-    relevant = [p for p in passages if p.provenance.artifact_uri in cited_uris] or list(
-        passages[:8]
-    )
-    evidence_lines = [
-        f"- [{p.provenance.artifact_uri} sha256={p.provenance.artifact_sha256} "
-        f"bytes={p.provenance.start_byte}..{p.provenance.end_byte}]: {p.text[:4000]}"
-        for p in relevant[:12]
-    ]
+    by_uri: dict[str, list[IndexedPassage]] = {}
+    for passage in passages:
+        by_uri.setdefault(passage.provenance.artifact_uri, []).append(passage)
+
+    evidence_lines: list[str] = []
+    for span in claim.provenance_spans:
+        uri_passages = by_uri.get(span.artifact_uri)
+        if not uri_passages:
+            continue
+        for line in _extract_span_window_lines(span, _merge_artifact_segments(uri_passages)):
+            if line not in evidence_lines:
+                evidence_lines.append(line)
+
+    if not evidence_lines:
+        cited_uris = {s.artifact_uri for s in claim.provenance_spans}
+        fallback = [p for p in passages if p.provenance.artifact_uri in cited_uris] or list(
+            passages[:8]
+        )
+        evidence_lines = [
+            f"- [{p.provenance.artifact_uri} sha256={p.provenance.artifact_sha256} "
+            f"bytes={p.provenance.start_byte}..{p.provenance.end_byte}]: {p.text[:4000]}"
+            for p in fallback[:12]
+        ]
+
     cited_summary = ", ".join(
         f"{s.artifact_uri}[{s.start_byte}:{s.end_byte}]" for s in claim.provenance_spans
     )
@@ -101,8 +198,7 @@ async def verify_dossier_claims(
     *,
     synthesizer_model: IdentifierStr,
     reviewer_model: IdentifierStr,
-    reviewer_runtime_model: GuardedProviderModel | None = None,
-    max_audit_steps: BoundedAuditSteps = 32,
+    **options: Unpack[FalsificationAuditOptions],
 ) -> tuple[FalsificationVerdict, ...]:
     """Audit ``claims`` within a bounded ``LoopBudget`` on a distinct model family (INV-009)."""
     if not are_distinct_model_families(synthesizer_model, reviewer_model):
@@ -115,6 +211,11 @@ async def verify_dossier_claims(
         )
         raise ValueError(msg)
 
+    reviewer_runtime_model = options.get("reviewer_runtime_model")
+    max_audit_steps = options.get("max_audit_steps", 32)
+    clamped_turn_timeout = clamp_agent_turn_timeout_sec(
+        options.get("agent_timeout_sec", _DEFAULT_AGENT_TURN_TIMEOUT_SEC)
+    )
     active_model = resolve_runtime_research_model(
         reviewer_model,
         injected_model=reviewer_runtime_model,
@@ -133,7 +234,7 @@ async def verify_dossier_claims(
         budget.tick()
         claim = claims[idx]
         prompt = _format_audit_prompt(claim, archived_passages)
-        async with asyncio.timeout(_AUDIT_STEP_TIMEOUT_SEC):
+        async with asyncio.timeout(float(clamped_turn_timeout)):
             run_result = await reviewer_agent.run(prompt)
         decision = run_result.output
         verdicts.append(

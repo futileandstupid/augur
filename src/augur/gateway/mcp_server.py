@@ -26,6 +26,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
 from augur.domain import (
+    BoundedAgentTurnTimeoutSec,
     BoundedIngestBatchLimit,
     ConnectorCapabilitySpec,
     ConnectorPort,
@@ -143,6 +144,12 @@ def _resolve_mcp_research_ports(
     return search, lake, index
 
 
+def _format_mcp_tool_error(exc: BaseException) -> str:
+    cls_name = type(exc).__name__
+    msg = str(exc).strip()
+    return f"{cls_name}: {msg}" if msg else cls_name
+
+
 async def _execute_mcp_research(
     anchor: Path,
     deps: AugurMcpDependencies | None,
@@ -161,7 +168,7 @@ async def _execute_mcp_research(
             falsifier_runtime_model=(deps.falsifier_model_override if deps is not None else None),
         )
     except (ValidationError, ValueError, TypeError, OSError) as exc:
-        raise ToolError(str(exc)) from exc
+        raise ToolError(_format_mcp_tool_error(exc)) from exc
 
 
 async def _execute_mcp_connector_ingest(
@@ -177,7 +184,7 @@ async def _execute_mcp_connector_ingest(
     try:
         envelopes = await connector.ingest_batch(limit=limit)
     except (ValidationError, ValueError, TypeError, OSError) as exc:
-        raise ToolError(str(exc)) from exc
+        raise ToolError(_format_mcp_tool_error(exc)) from exc
     return McpConnectorIngestReport(
         connector_id=connector.connector_id,
         envelopes_ingested=len(envelopes),
@@ -243,6 +250,7 @@ def build_augur_mcp_server(
         synthesizer_model: IdentifierStr = "google:gemini-3.8-flash",
         falsifier_model: IdentifierStr = "anthropic:claude-sonnet-4-6",
         max_sources: BoundedMaxSources = 5,
+        agent_timeout_sec: BoundedAgentTurnTimeoutSec = 120,
     ) -> EpistemicDossier:
         cfg = ResearchRunConfig(
             dossier_id=dossier_id,
@@ -250,6 +258,7 @@ def build_augur_mcp_server(
             synthesizer_model=synthesizer_model,
             falsifier_model=falsifier_model,
             max_sources=max_sources,
+            agent_timeout_sec=agent_timeout_sec,
         )
         return await _execute_mcp_research(anchor, runtime_deps, cfg)
 

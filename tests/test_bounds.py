@@ -1,21 +1,30 @@
 """Property-based and boundary tests for ``augur.domain.bounds``."""
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import TypeAdapter, ValidationError
 
+import augur
+import augur.domain as domain_pkg
 from augur.domain.bounds import (
+    MAX_AGENT_TURN_TIMEOUT_SEC,
     MAX_HTTP_TIMEOUT_SEC,
     MAX_MONTY_DURATION_MS,
     MAX_MONTY_MEMORY_BYTES,
     MAX_MONTY_RECURSION_DEPTH,
     MAX_MONTY_SUSPENSIONS,
+    MIN_AGENT_TURN_TIMEOUT_SEC,
     MIN_HTTP_TIMEOUT_SEC,
     MIN_MONTY_DURATION_MS,
     MIN_MONTY_MEMORY_BYTES,
     MIN_MONTY_RECURSION_DEPTH,
     MIN_MONTY_SUSPENSIONS,
+    BoundedAgentTurnTimeoutSec,
+    BoundedHttpTimeoutSec,
     MutationPosture,
     admits_callable_posture,
+    clamp_agent_turn_timeout_sec,
     clamp_http_timeout_sec,
     clamp_monty_duration_ms,
     clamp_monty_memory_bytes,
@@ -38,6 +47,47 @@ def test_clamp_http_timeout_sec_exact_edges() -> None:
     assert clamp_http_timeout_sec(0) == 1
     assert clamp_http_timeout_sec(15) == 15
     assert clamp_http_timeout_sec(99) == 30
+
+
+@given(raw_timeout=st.integers(min_value=0, max_value=10_000))
+def test_clamp_agent_turn_timeout_sec_bounded_and_idempotent(raw_timeout: int) -> None:
+    """Clamped LLM turn timeouts stay within [5, 300] and are idempotent (INV-021)."""
+    clamped = clamp_agent_turn_timeout_sec(raw_timeout)
+    assert MIN_AGENT_TURN_TIMEOUT_SEC <= clamped <= MAX_AGENT_TURN_TIMEOUT_SEC
+    assert clamp_agent_turn_timeout_sec(clamped) == clamped
+    if MIN_AGENT_TURN_TIMEOUT_SEC <= raw_timeout <= MAX_AGENT_TURN_TIMEOUT_SEC:
+        assert clamped == raw_timeout
+
+
+def test_clamp_agent_turn_timeout_sec_exact_edges_and_exports() -> None:
+    """Agent turn timeout bounds [5, 300] remain decoupled from HTTP [1, 30] (INV-021)."""
+    assert (MIN_HTTP_TIMEOUT_SEC, MAX_HTTP_TIMEOUT_SEC) == (1, 30)
+    assert (MIN_AGENT_TURN_TIMEOUT_SEC, MAX_AGENT_TURN_TIMEOUT_SEC) == (5, 300)
+    assert clamp_agent_turn_timeout_sec(0) == 5
+    assert clamp_agent_turn_timeout_sec(4) == 5
+    assert clamp_agent_turn_timeout_sec(5) == 5
+    assert clamp_agent_turn_timeout_sec(120) == 120
+    assert clamp_agent_turn_timeout_sec(300) == 300
+    assert clamp_agent_turn_timeout_sec(301) == 300
+
+    http_adapter: TypeAdapter[BoundedHttpTimeoutSec] = TypeAdapter(BoundedHttpTimeoutSec)
+    agent_adapter: TypeAdapter[BoundedAgentTurnTimeoutSec] = TypeAdapter(BoundedAgentTurnTimeoutSec)
+    assert http_adapter.validate_python(30) == 30
+    with pytest.raises(ValidationError):
+        http_adapter.validate_python(31)
+    assert agent_adapter.validate_python(120) == 120
+    assert agent_adapter.validate_python(300) == 300
+    with pytest.raises(ValidationError):
+        agent_adapter.validate_python(4)
+    with pytest.raises(ValidationError):
+        agent_adapter.validate_python(301)
+    with pytest.raises(ValidationError):
+        clamp_agent_turn_timeout_sec(-1)
+
+    assert domain_pkg.clamp_agent_turn_timeout_sec is clamp_agent_turn_timeout_sec
+    assert domain_pkg.BoundedAgentTurnTimeoutSec is BoundedAgentTurnTimeoutSec
+    assert augur.clamp_agent_turn_timeout_sec is clamp_agent_turn_timeout_sec
+    assert augur.BoundedAgentTurnTimeoutSec is BoundedAgentTurnTimeoutSec
 
 
 @given(

@@ -30,6 +30,18 @@ type GuardedWebSearch = Annotated[WebSearch[object], InstanceGuard(WebSearch)]
 type GuardedWebFetch = Annotated[WebFetch[object], InstanceGuard(WebFetch)]
 type BoundedResponseBytes = Annotated[int, Field(ge=1_024, le=524_288)]
 
+_SELF_CLOSING_SCRIPT_STYLE_RE: Final[re.Pattern[str]] = re.compile(
+    r"<(?:script|style)\b[^>]*/\s*>",
+    flags=re.IGNORECASE,
+)
+_PAIRED_SCRIPT_STYLE_RE: Final[re.Pattern[str]] = re.compile(
+    r"<(script|style)\b[^>]*>.*?</\1\s*>",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_UNCLOSED_SCRIPT_STYLE_RE: Final[re.Pattern[str]] = re.compile(
+    r"<(?:script|style)\b[^>]*>.*\Z",
+    flags=re.IGNORECASE | re.DOTALL,
+)
 _TAG_STRIP_RE: Final[re.Pattern[str]] = re.compile(r"<[^>]+>")
 _TITLE_EXTRACT_RE: Final[re.Pattern[str]] = re.compile(
     r"<title[^>]*>(.*?)</title>",
@@ -180,7 +192,10 @@ async def _validate_http_target_url(
 
 
 def _clean_html_fragment(fragment: str) -> str:
-    without_tags = _TAG_STRIP_RE.sub(" ", fragment)
+    without_self_closing = _SELF_CLOSING_SCRIPT_STYLE_RE.sub(" ", fragment)
+    without_blocks = _PAIRED_SCRIPT_STYLE_RE.sub(" ", without_self_closing)
+    without_unclosed = _UNCLOSED_SCRIPT_STYLE_RE.sub(" ", without_blocks)
+    without_tags = _TAG_STRIP_RE.sub(" ", without_unclosed)
     return _WHITESPACE_RE.sub(" ", html.unescape(without_tags)).strip()
 
 

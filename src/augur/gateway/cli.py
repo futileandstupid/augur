@@ -62,9 +62,9 @@ type GuardedIndexPort = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort
 type GuardedStatePort = Annotated[OperationalStatePort, InstanceGuard(OperationalStatePort)]
 type GuardedConnector = Annotated[ConnectorPort, InstanceGuard(ConnectorPort)]
 type GuardedHttpClient = Annotated[httpx.AsyncClient, InstanceGuard(httpx.AsyncClient)]
-type BoundedCliTimeoutSec = Annotated[FiniteFloat, Field(gt=0.0, le=120.0)]
+type BoundedCliTimeoutSec = Annotated[FiniteFloat, Field(gt=0.0, le=600.0)]
 
-_CLI_CORO_TIMEOUT_SEC: Final[float] = 120.0
+_CLI_CORO_TIMEOUT_SEC: Final[float] = 600.0
 
 
 class AugurCliDependencies(BaseModel):
@@ -165,6 +165,7 @@ def _add_research_and_ingest_parsers(
         default="anthropic:claude-sonnet-4-6",
     )
     p_res.add_argument("--max-sources", dest="max_sources", type=int, default=5)
+    p_res.add_argument("--agent-timeout-sec", dest="agent_timeout_sec", type=int, default=120)
     p_res.add_argument("--output", dest="output_rel", default=None)
 
     p_ing = sub.add_parser("ingest", help="Execute Plane A connector ingestion into Alloy Core.")
@@ -255,6 +256,7 @@ def _handle_research(
         synthesizer_model=str(args.synthesizer_model),
         falsifier_model=str(args.falsifier_model),
         max_sources=int(args.max_sources),
+        agent_timeout_sec=int(args.agent_timeout_sec),
     )
     dossier = _run_coro_sync(
         run_epistemic_research(
@@ -431,6 +433,12 @@ def _dispatch_cli(
     return 0
 
 
+def _format_cli_exception(exc: BaseException) -> str:
+    cls_name = type(exc).__name__
+    msg = str(exc).strip()
+    return f"{cls_name}: {msg}" if msg else cls_name
+
+
 @jezz_callable
 def run_augur_cli(
     argv: CliArgvSeq,
@@ -463,7 +471,7 @@ def run_augur_cli(
         OSError,
         httpx.HTTPError,
     ) as exc:
-        _emit(stderr, f"augur error: {exc}")
+        _emit(stderr, f"augur error: {_format_cli_exception(exc)}")
         return 1
     return 0 if rc == 0 else 1
 

@@ -3,6 +3,7 @@
 import asyncio
 import os
 import socket
+import tempfile
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -24,7 +25,13 @@ from jezz.agents.agy_model import AntigravityCliModel
 from jezz.guards import BudgetExceededError, ContainedPath
 from jezz.secrets import EnvVarSecretProvider
 from pydantic_ai.capabilities import WebFetch, WebSearch
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ToolCallPart,
+    UserPromptPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from augur.domain import (
@@ -159,6 +166,16 @@ def _build_search_and_http_fixture() -> tuple[HybridWebSearchAdapter, httpx.Asyn
 def _make_structured_output_call(info: AgentInfo, payload: dict[str, object]) -> ModelResponse:
     tool_name = info.output_tools[0].name
     return ModelResponse(parts=[ToolCallPart(tool_name=tool_name, args=payload)])
+
+
+def _extract_user_prompt_text(messages: list[ModelMessage]) -> str:
+    return "\n".join(
+        str(part.content)
+        for msg in messages
+        if isinstance(msg, ModelRequest)
+        for part in msg.parts
+        if isinstance(part, UserPromptPart)
+    )
 
 
 async def test_research_orchestrator_provenance_and_falsification(tmp_path: Path) -> None:
@@ -642,3 +659,411 @@ async def test_provider_resolution_and_web_capabilities(raw_timeout: int) -> Non
     assert doc.title == "Capacities Architecture"
     assert "<html>" not in doc.content_text
     assert "Content-addressed provenance" in doc.content_text
+
+
+async def test_falsifier_audit_prompt_preserves_deep_provenance_spans_beyond_4000_bytes() -> None:
+    """_format_audit_prompt includes exact UTF-8 cited spans even past byte 4000 (INV-019)."""
+    prefix = ("SQLite WAL overview section. " * 210).encode("utf-8")
+    deep_witness = (
+        "SQLite 3.11.0 large-transaction WAL commit ≥ 100 MiB — witness WAL_311_DEEP_€."
+    ).encode()
+    suffix = (" Appendix checkpoint metrics." * 140).encode("utf-8")
+    full_blob = prefix + deep_witness + suffix
+    assert len(prefix) >= 5_200
+    sha = compute_sha256_hex(full_blob)
+    uri = f"cas://sha256/{sha}"
+
+    deep_span = ProvenanceSpan(
+        artifact_uri=uri,
+        artifact_sha256=sha,
+        start_byte=len(prefix),
+        end_byte=len(prefix) + len(deep_witness),
+    )
+    monolithic = IndexedPassage(
+        passage_id="wal-mono",
+        corpus_namespace="wal_ns",
+        text=full_blob.decode("utf-8"),
+        provenance=ProvenanceSpan(
+            artifact_uri=uri,
+            artifact_sha256=sha,
+            start_byte=0,
+            end_byte=len(full_blob),
+        ),
+    )
+    claim = SynthesizedClaim(
+        claim_id="wal-large-tx",
+        statement="SQLite 3.11.0 improved large WAL transactions.",
+        provenance_spans=(deep_span,),
+    )
+    expected_excerpt = deep_witness.decode("utf-8")
+
+    def _strict_reviewer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        outcome = "supported" if expected_excerpt in prompt_txt else "refuted"
+        return _make_structured_output_call(
+            info,
+            {"outcome": outcome, "rationale": "Checked exact span bytes."},
+        )
+
+    verdicts = await verify_dossier_claims(
+        (claim,),
+        (monolithic,),
+        synthesizer_model="antigravity:claude-sonnet-4-6",
+        reviewer_model="google:gemini-3.8-flash",
+        reviewer_runtime_model=FunctionModel(_strict_reviewer),
+        agent_timeout_sec=120,
+    )
+    assert verdicts[0].outcome == ClaimDisposition.SUPPORTED
+
+    split_pt = len(prefix) + 24
+    chunk_a = IndexedPassage(
+        passage_id="wal-c0",
+        corpus_namespace="wal_ns",
+        text=full_blob[:split_pt].decode("utf-8"),
+        provenance=ProvenanceSpan(
+            artifact_uri=uri,
+            artifact_sha256=sha,
+            start_byte=0,
+            end_byte=split_pt,
+        ),
+    )
+    chunk_b = IndexedPassage(
+        passage_id="wal-c1",
+        corpus_namespace="wal_ns",
+        text=full_blob[split_pt:].decode("utf-8"),
+        provenance=ProvenanceSpan(
+            artifact_uri=uri,
+            artifact_sha256=sha,
+            start_byte=split_pt,
+            end_byte=len(full_blob),
+        ),
+    )
+    straddle_verdicts = await verify_dossier_claims(
+        (claim,),
+        (chunk_a, chunk_b),
+        synthesizer_model="antigravity:claude-sonnet-4-6",
+        reviewer_model="google:gemini-3.8-flash",
+        reviewer_runtime_model=FunctionModel(_strict_reviewer),
+    )
+    assert straddle_verdicts[0].outcome == ClaimDisposition.SUPPORTED
+
+
+def _build_deep_html_rfc_fixture() -> tuple[HybridWebSearchAdapter, httpx.AsyncClient]:
+    deep_html = (
+        "<html><head><title>RFC 8785 JCS Specification</title>"
+        "<STYLE type='text/css'>body { content: 'CSS_POLLUTION_MARKER'; }</STYLE>"
+        "<script src='/head.js' />"
+        "<ScRiPt type='text/javascript'>\nconst leak = 'JS_POLLUTION_MARKER';\n</script >"
+        "</head><body>"
+        + ("<p>Boilerplate table of contents and introduction entry.</p>" * 160)
+        + "<section>Section 3.2.2.3: IEEE 754 -0.0 serializes as 0 and NaN is rejected "
+        "(RFC8785_DEEP_SECTION_WITNESS).</section>"
+        + ("<p>Trailing normative appendix notes.</p>" * 60)
+        + "<script>window.__UNCLOSED_TAIL__ = 'TAIL_JS_POLLUTION';"
+    )
+
+    async def _search_fn(_q: SearchQuery) -> tuple[SearchResultItem, ...]:
+        return (
+            SearchResultItem(
+                url="https://docs.example.org/rfc8785",
+                title="RFC 8785 JCS",
+                snippet="JSON Canonicalization Scheme.",
+            ),
+        )
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rfc8785":
+            return httpx.Response(
+                200,
+                text=deep_html,
+                headers={"content-type": "text/html; charset=utf-8"},
+            )
+        return httpx.Response(404, text="missing")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    adapter = HybridWebSearchAdapter(search_backend=_search_fn, http_client=client)
+    return adapter, client
+
+
+async def test_html_script_style_stripping_and_deep_document_utf8_chunk_archival(
+    tmp_path: Path,
+) -> None:
+    """Strips script/style blocks and chunks >6 KB docs for deep hybrid retrieval (INV-020)."""
+    adapter, client = _build_deep_html_rfc_fixture()
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "chunk_lake"))
+    index = LanceHybridIndex(
+        ContainedPath.from_parts(tmp_path, "chunk_lance"),
+        artifact_lake=lake,
+    )
+
+    def _synth_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        assert "RFC8785_DEEP_SECTION_WITNESS" in prompt_txt
+        hits = index.search_hybrid("rfc_ns", "IEEE 754 -0.0 NaN RFC8785_DEEP_SECTION_WITNESS")
+        assert len(hits) >= 2
+        top_span = hits[0].passage.provenance
+        assert top_span.start_byte >= 6_000
+        return _make_structured_output_call(
+            info,
+            {
+                "claims": [
+                    {
+                        "claim_id": "CLM-RFC-DEEP",
+                        "statement": "IEEE 754 -0.0 serializes as 0 and NaN is rejected.",
+                        "confidence": 0.97,
+                        "provenance_spans": [
+                            {
+                                "artifact_uri": top_span.artifact_uri,
+                                "artifact_sha256": top_span.artifact_sha256,
+                                "start_byte": top_span.start_byte,
+                                "end_byte": top_span.end_byte,
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    def _falsifier_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        outcome = "supported" if "RFC8785_DEEP_SECTION_WITNESS" in prompt_txt else "refuted"
+        return _make_structured_output_call(
+            info,
+            {"outcome": outcome, "rationale": "Deep span present in audit prompt."},
+        )
+
+    async with client:
+        fetched = await adapter.fetch("https://docs.example.org/rfc8785")
+        assert "CSS_POLLUTION_MARKER" not in fetched.content_text
+        assert "JS_POLLUTION_MARKER" not in fetched.content_text
+        assert "TAIL_JS_POLLUTION" not in fetched.content_text
+        assert "RFC8785_DEEP_SECTION_WITNESS" in fetched.content_text
+
+        dossier = await run_epistemic_research(
+            ResearchRunConfig(
+                dossier_id="DOS-RFC-8785",
+                query="IEEE 754 -0.0 NaN RFC8785_DEEP_SECTION_WITNESS",
+                synthesizer_model="google:gemini-3.8-flash",
+                falsifier_model="anthropic:claude-sonnet-4-6",
+                corpus_namespace="rfc_ns",
+                max_sources=1,
+            ),
+            search_provider=adapter,
+            artifact_lake=lake,
+            hybrid_index=index,
+            synthesizer_runtime_model=FunctionModel(_synth_fn),
+            falsifier_runtime_model=FunctionModel(_falsifier_fn),
+        )
+    assert len(dossier.archived_artifacts) == 1
+    assert dossier.verdicts[0].outcome == ClaimDisposition.SUPPORTED
+
+
+@settings(deadline=None, max_examples=10)
+@given(
+    segment=st.text(
+        alphabet=st.sampled_from(("a", " ", "\n", "é", "Ω", "€", "漢", "🧪", "𐍈")),
+        min_size=120,
+        max_size=260,
+    )
+)
+async def test_utf8_chunk_archival_exact_byte_partition_property(segment: str) -> None:
+    """Multi-byte UTF-8 documents partition into contiguous valid byte spans (INV-020, INV-019)."""
+    doc_body = (segment + " ") * 45 + "DEEP_PROP_TARGET_Ω€🧪"
+    ns = "prop_ns"
+
+    async def _search_fn(_q: SearchQuery) -> tuple[SearchResultItem, ...]:
+        return (SearchResultItem(url="https://docs.example.org/u", title="U", snippet="u"),)
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=doc_body))
+    )
+    adapter = HybridWebSearchAdapter(search_backend=_search_fn, http_client=client)
+
+    with tempfile.TemporaryDirectory() as raw_dir:
+        tmp_root = Path(raw_dir).resolve()
+        lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_root, "lake"))
+        index = LanceHybridIndex(
+            ContainedPath.from_parts(tmp_root, "index"),
+            artifact_lake=lake,
+        )
+
+        def _synth_fn(_m: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            all_hits = index.search_hybrid(ns, "DEEP_PROP_TARGET_Ω€🧪", top_k=50)
+            ordered = sorted(all_hits, key=lambda h: h.passage.provenance.start_byte)
+            raw_expected = doc_body.strip().encode("utf-8")
+            assert ordered[0].passage.provenance.start_byte == 0
+            assert ordered[-1].passage.provenance.end_byte == len(raw_expected)
+            reconstructed = b"".join(h.passage.text.encode("utf-8") for h in ordered)
+            assert reconstructed == raw_expected
+            sp = all_hits[0].passage.provenance
+            return _make_structured_output_call(
+                info,
+                {
+                    "claims": [
+                        {
+                            "claim_id": "CLM-UTF8",
+                            "statement": "UTF-8 chunks reconstruct exact parent artifact bytes.",
+                            "provenance_spans": [
+                                {
+                                    "artifact_uri": sp.artifact_uri,
+                                    "artifact_sha256": sp.artifact_sha256,
+                                    "start_byte": sp.start_byte,
+                                    "end_byte": sp.end_byte,
+                                }
+                            ],
+                        }
+                    ]
+                },
+            )
+
+        def _falsifier_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            txt = _extract_user_prompt_text(messages)
+            ok = "DEEP_PROP_TARGET_Ω€🧪" in txt
+            return _make_structured_output_call(
+                info,
+                {"outcome": "supported" if ok else "refuted", "rationale": "UTF-8 verified."},
+            )
+
+        async with client:
+            dossier = await run_epistemic_research(
+                ResearchRunConfig(
+                    dossier_id="DOS-UTF8",
+                    query="DEEP_PROP_TARGET_Ω€🧪",
+                    synthesizer_model="google:gemini-3.8-flash",
+                    falsifier_model="anthropic:claude-sonnet-4-6",
+                    corpus_namespace=ns,
+                    max_sources=1,
+                ),
+                search_provider=adapter,
+                artifact_lake=lake,
+                hybrid_index=index,
+                synthesizer_runtime_model=FunctionModel(_synth_fn),
+                falsifier_runtime_model=FunctionModel(_falsifier_fn),
+            )
+        assert dossier.verdicts[0].outcome == ClaimDisposition.SUPPORTED
+
+
+class _FaultyBackfillSearchProvider:
+    """Cohesive SearchProviderPort double simulating 403, timeout, SSRF, and empty hits."""
+
+    def __init__(self, *, succeed_urls: frozenset[str], empty_err: Exception) -> None:
+        self._succeed_urls = succeed_urls
+        self._empty_err = empty_err
+        self.requested_max_results: list[int] = []
+
+    async def search(self, query: SearchQuery) -> tuple[SearchResultItem, ...]:
+        self.requested_max_results.append(query.max_results)
+        urls = (
+            "https://stackoverflow.example/q/403-forbidden",
+            "https://slow.example/read-timeout",
+            "https://bad.example/ssrf-value-error",
+            "https://empty.example/blank-body",
+            "https://sqlite.example/wal-doc-1",
+            "https://sqlite.example/wal-doc-2",
+        )
+        tag = f"targets={len(self._succeed_urls)} err={type(self._empty_err).__name__}"
+        return tuple(
+            SearchResultItem(url=u, title=f"Hit {i}", snippet=tag)
+            for i, u in enumerate(urls[: query.max_results])
+        )
+
+    async def fetch(self, url: str, *, timeout_sec: int = 15) -> FetchedDocument:
+        _ = (timeout_sec, len(self.requested_max_results))
+        if "403-forbidden" in url:
+            req = httpx.Request("GET", url)
+            resp = httpx.Response(403, request=req)
+            raise httpx.HTTPStatusError("403 Forbidden", request=req, response=resp)
+        if "read-timeout" in url:
+            raise self._empty_err
+        if "ssrf-value-error" in url:
+            msg = "Blocked redirect hop"
+            raise ValueError(msg)
+        if "blank-body" in url:
+            return FetchedDocument(url=url, title="Blank", content_text="   \n  ")
+        if url in self._succeed_urls:
+            return FetchedDocument(
+                url=url,
+                title="SQLite WAL Documentation",
+                content_text=f"Concurrent readers with single writer ({url}).",
+            )
+        raise httpx.ConnectTimeout("upstream connect timeout")
+
+
+async def test_decoupled_agent_turn_timeout_and_search_candidate_backfill(
+    tmp_path: Path,
+) -> None:
+    """agent_timeout_sec decouples LLM turns from HTTP; 4xx/timeouts backfill (INV-021/022)."""
+    provider = _FaultyBackfillSearchProvider(
+        succeed_urls=frozenset(
+            {"https://sqlite.example/wal-doc-1", "https://sqlite.example/wal-doc-2"}
+        ),
+        empty_err=TimeoutError(),
+    )
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "bf_lake"))
+    index = LanceHybridIndex(ContainedPath.from_parts(tmp_path, "bf_lance"), artifact_lake=lake)
+
+    async def _slow_synth(_m: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        await asyncio.sleep(1.15)
+        hits = index.search_hybrid("bf_ns", "concurrent readers", top_k=2)
+        sp = hits[0].passage.provenance
+        return _make_structured_output_call(
+            info,
+            {
+                "claims": [
+                    {
+                        "claim_id": "CLM-BF-01",
+                        "statement": "WAL supports concurrent readers during single writer.",
+                        "provenance_spans": [
+                            {
+                                "artifact_uri": sp.artifact_uri,
+                                "artifact_sha256": sp.artifact_sha256,
+                                "start_byte": sp.start_byte,
+                                "end_byte": min(sp.start_byte + 20, sp.end_byte),
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    async def _slow_reviewer(_m: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        await asyncio.sleep(0.2)
+        return _make_structured_output_call(
+            info,
+            {"outcome": "supported", "rationale": "Backfilled primary docs verified."},
+        )
+
+    cfg = ResearchRunConfig(
+        dossier_id="DOS-BF-01",
+        query="sqlite wal concurrent readers single writer",
+        synthesizer_model="google:gemini-3.8-flash",
+        falsifier_model="anthropic:claude-sonnet-4-6",
+        corpus_namespace="bf_ns",
+        max_sources=2,
+        timeout_sec=1,
+        agent_timeout_sec=5,
+    )
+    dossier = await run_epistemic_research(
+        cfg,
+        search_provider=provider,
+        artifact_lake=lake,
+        hybrid_index=index,
+        synthesizer_runtime_model=FunctionModel(_slow_synth),
+        falsifier_runtime_model=FunctionModel(_slow_reviewer),
+    )
+    assert provider.requested_max_results == [6]
+    assert len(dossier.archived_artifacts) == 2
+
+    all_fail_provider = _FaultyBackfillSearchProvider(
+        succeed_urls=frozenset(),
+        empty_err=TimeoutError(),
+    )
+    with pytest.raises(ValueError, match="candidate"):
+        await run_epistemic_research(
+            cfg,
+            search_provider=all_fail_provider,
+            artifact_lake=lake,
+            hybrid_index=index,
+            synthesizer_runtime_model=FunctionModel(_slow_synth),
+            falsifier_runtime_model=FunctionModel(_slow_reviewer),
+        )

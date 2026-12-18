@@ -206,6 +206,65 @@
       "contract_symbols": [
         "test_seal_augur_workspace_writes_blueprint_and_dossier_atomically"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-01-DOMAIN",
+      "title": "Slice 1 — Agent Turn Timeout Bounds and Z3 Deductive Clamp Kernel",
+      "artifact_digest": "de4bea4920891b38629ba9b7af7d002e3532bb687319cc7482e38b14c442fbff",
+      "invariants": [
+        "INV-021 (augur.domain.bounds.clamp_agent_turn_timeout_sec): HTTP transport timeouts remain clamped to BoundedHttpTimeoutSec ([1, 30]s), while LLM synthesis and falsification turn deadlines clamp into BoundedAgentTurnTimeoutSec ([5, 300]s) via pure Z3-proved clamp_agent_turn_timeout_sec."
+      ],
+      "contract_symbols": [
+        "augur.domain.bounds.clamp_http_timeout_sec",
+        "augur.domain.bounds.clamp_agent_turn_timeout_sec",
+        "test_clamp_agent_turn_timeout_sec_bounded_and_idempotent"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-02-KERNEL",
+      "title": "Slice 2 — Span-Aligned Falsification Windows, UTF-8 Chunking, Turn Budgets, and Search Backfill",
+      "artifact_digest": "b6482080870b04c388bf523eafa893001025980c33911249d5c38ff7e73fddc6",
+      "invariants": [
+        "INV-019 (augur.kernel.falsifier.verify_dossier_claims): For every ProvenanceSpan [start_byte, end_byte) cited by a SynthesizedClaim, _format_audit_prompt extracts the exact UTF-8-decoded window covering [start_byte, end_byte) plus bounded surrounding context so cited bytes >= 4000 are never truncated from cross-family falsification prompts.",
+        "INV-020 (augur.kernel.orchestrator.run_epistemic_research): _clean_html_fragment strips script and style elements (case-insensitive, dotall) before general tag stripping, and _archive_documents_atomically partitions multi-kilobyte documents into UTF-8-boundary IndexedPassage chunks with exact [start_byte, end_byte) ProvenanceSpan offsets into the parent ArtifactWriteReceipt.",
+        "INV-021 (augur.kernel.orchestrator.ResearchRunConfig): ResearchRunConfig and verify_dossier_claims decouple LLM synthesis and falsification turn deadlines via agent_timeout_sec: BoundedAgentTurnTimeoutSec = 120 while keeping HTTP discovery/fetch timeouts clamped to BoundedHttpTimeoutSec.",
+        "INV-022 (augur.kernel.orchestrator.run_epistemic_research): _discover_and_fetch_documents over-fetches min(50, max(config.max_sources * 3, config.max_sources)) candidates within LoopBudget and skips per-URL httpx.HTTPError, TimeoutError, ValueError, and empty documents until config.max_sources non-empty FetchedDocument records succeed, failing closed only when zero candidate URLs yield a non-empty document."
+      ],
+      "contract_symbols": [
+        "augur.kernel.search.HybridWebSearchAdapter",
+        "augur.kernel.falsifier.verify_dossier_claims",
+        "augur.kernel.orchestrator.ResearchRunConfig",
+        "augur.kernel.orchestrator.run_epistemic_research",
+        "test_falsifier_audit_prompt_preserves_deep_provenance_spans_beyond_4000_bytes",
+        "test_html_script_style_stripping_and_deep_document_utf8_chunk_archival",
+        "test_decoupled_agent_turn_timeout_and_search_candidate_backfill"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-03-GATEWAY",
+      "title": "Slice 3 — Gateway CLI/MCP Agent Turn Timeout Plumbing, Non-Empty Error Identity, and .augur Gitignore",
+      "artifact_digest": "27e771f021c45e9f808cd3c2d1af2cadba2082adecd6d4f7232bd8d243f6c8d2",
+      "invariants": [
+        "INV-021 (augur.gateway.cli.run_augur_cli): BoundedCliTimeoutSec supports up to 600.0s with default headroom for multi-claim antigravity:* runs, and --agent-timeout-sec / agent_timeout_sec plumbs BoundedAgentTurnTimeoutSec into ResearchRunConfig across augur research CLI and augur_research MCP.",
+        "INV-023 (augur.gateway.cli.run_augur_cli): run_augur_cli formats every caught exception exc as f'{type(exc).__name__}: {msg}' when msg := str(exc).strip() is non-empty else type(exc).__name__ so empty-message TimeoutError() and httpx.HTTPError instances never emit blank 'augur error: ', and .gitignore ignores .augur/."
+      ],
+      "contract_symbols": [
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "test_cli_and_mcp_agent_timeout_plumbing_and_600s_ceiling",
+        "test_cli_empty_exception_class_identity_and_gitignore_hygiene"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-04-SEAL",
+      "title": "Permit 4 — Refresh Workspace blueprint.json and dossier.json Occupancy Seal",
+      "artifact_digest": "8999d25ac8390cb2193a3f015c15b9d509914daba1cd755657e1b231f14b1808",
+      "invariants": [
+        "INV-010 (test_seal_augur_workspace_writes_blueprint_and_dossier_atomically): seal_augur_workspace atomically writes refreshed blueprint.json and OCCUPANCY_SEALED dossier.json matching all 26 workspace units."
+      ],
+      "contract_symbols": [
+        "test_seal_augur_workspace_writes_blueprint_and_dossier_atomically"
+      ]
     }
   ],
   "architectural_notes": [],
