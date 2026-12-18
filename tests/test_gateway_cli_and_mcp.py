@@ -27,6 +27,7 @@ from jezz.guards import ContainedPath
 from jezz.secrets import EnvVarSecretProvider
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
+from pydantic import ValidationError
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
@@ -372,6 +373,7 @@ def _stage_contained_workspace(tmp_path: Path) -> Path:
     ws_root = tmp_path / "ws"
     ws_root.mkdir()
     shutil.copy2(repo_root / "pyproject.toml", ws_root / "pyproject.toml")
+    shutil.copy2(repo_root / ".gitignore", ws_root / ".gitignore")
     jezz_dir = ws_root / ".jezz"
     jezz_dir.mkdir()
     shutil.copy2(repo_root / ".jezz" / "charter.json", jezz_dir / "charter.json")
@@ -659,3 +661,165 @@ async def test_cli_coro_deadline_and_nonblocking_pool_shutdown(tmp_path: Path) -
     assert rc == 1
     assert elapsed < 1.5
     assert "augur error" in err_buf.getvalue()
+
+
+async def test_cli_and_mcp_agent_timeout_plumbing_and_600s_ceiling(tmp_path: Path) -> None:
+    """BoundedCliTimeoutSec reaches 600s; CLI & MCP plumb agent_timeout_sec (INV-021)."""
+    assert AugurCliDependencies().cli_timeout_sec == 600.0
+    assert AugurCliDependencies(cli_timeout_sec=600.0).cli_timeout_sec == 600.0
+    with pytest.raises(ValidationError):
+        AugurCliDependencies(cli_timeout_sec=600.5)
+
+    recorded: list[tuple[str, str]] = []
+    async with httpx.AsyncClient(transport=_build_gateway_http_transport(recorded)) as client:
+        deps, connector = _assemble_cli_deps(tmp_path, client)
+        wide_deps = deps.model_copy(update={"cli_timeout_sec": 600.0})
+        payload = _invoke_cli_json(
+            (
+                "research",
+                "--query",
+                "quantum provenance",
+                "--agent-timeout-sec",
+                "180",
+            ),
+            tmp_path,
+            wide_deps,
+        )
+        assert payload["dossier_id"] == "DOS-CLI-01"
+
+        bad_out, bad_err = io.StringIO(), io.StringIO()
+        bad_rc = run_augur_cli(
+            ("research", "--query", "quantum provenance", "--agent-timeout-sec", "3"),
+            stdout=bad_out,
+            stderr=bad_err,
+            workspace_root=tmp_path,
+            deps=wide_deps,
+        )
+        assert bad_rc == 1
+        assert "ValidationError" in bad_err.getvalue()
+
+        mcp_deps = AugurMcpDependencies(
+            search_provider=deps.search_provider,
+            artifact_lake=deps.artifact_lake,
+            hybrid_index=deps.hybrid_index,
+            synthesizer_model_override=deps.synthesizer_model_override,
+            falsifier_model_override=deps.falsifier_model_override,
+        )
+        mcp_srv = build_augur_mcp_server(tmp_path, connectors=(connector,), runtime_deps=mcp_deps)
+        tools_by_name = {t.name: t for t in await mcp_srv.list_tools()}
+        res_schema = tools_by_name["augur_research"].input_schema
+        props = res_schema.get("properties", {})
+        assert isinstance(props, dict) and "agent_timeout_sec" in props
+
+        mcp_res = await mcp_srv.call_tool(
+            "augur_research",
+            {"query": "quantum provenance", "agent_timeout_sec": 240},
+        )
+        assert isinstance(mcp_res, CallToolResult)
+        assert not mcp_res.is_error
+
+        faulty_mcp = build_augur_mcp_server(
+            tmp_path,
+            connectors=(_SlowConnector("empty_timeout", injected_error=TimeoutError()),),
+        )
+        with pytest.raises(ToolError, match="TimeoutError"):
+            _ = await faulty_mcp.call_tool(
+                "augur_ingest_connector",
+                {"connector_id": "empty_timeout", "limit": 1},
+            )
+
+
+def test_cli_empty_exception_class_identity_and_gitignore_hygiene(tmp_path: Path) -> None:
+    """Empty-message exceptions render class names; .gitignore ignores .augur/ (INV-023)."""
+    cases: tuple[tuple[Exception, str], ...] = (
+        (TimeoutError(), "augur error: TimeoutError"),
+        (httpx.ReadTimeout(""), "augur error: ReadTimeout"),
+        (httpx.ConnectTimeout("   "), "augur error: ConnectTimeout"),
+        (RuntimeError("state store busy"), "augur error: RuntimeError: state store busy"),
+    )
+    for exc_obj, expected_line in cases:
+        fault_deps = AugurCliDependencies(
+            connectors=(_SlowConnector("faulty", injected_error=exc_obj),),
+        )
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        rc = run_augur_cli(
+            ("ingest", "--connector", "faulty", "--limit", "1"),
+            stdout=out_buf,
+            stderr=err_buf,
+            workspace_root=tmp_path,
+            deps=fault_deps,
+        )
+        assert rc == 1
+        assert err_buf.getvalue().strip() == expected_line
+
+    repo_root = Path(__file__).resolve().parents[1]
+    gitignore_lines = {
+        line.strip() for line in (repo_root / ".gitignore").read_text(encoding="utf-8").splitlines()
+    }
+    assert ".augur/" in gitignore_lines
+
+
+@settings(deadline=None, max_examples=20)
+@given(
+    exc_cls=st.sampled_from(
+        (TimeoutError, httpx.ReadTimeout, httpx.ConnectTimeout, ValueError, RuntimeError)
+    ),
+    raw_msg=st.text(max_size=96),
+)
+def test_cli_exception_diagnostic_never_blank_property(
+    exc_cls: type[Exception],
+    raw_msg: str,
+) -> None:
+    """CLI stderr diagnostics always carry non-empty class + trimmed message identity (INV-023)."""
+    with tempfile.TemporaryDirectory() as raw_dir:
+        ws_dir = Path(raw_dir).resolve()
+        fault_deps = AugurCliDependencies(
+            connectors=(_SlowConnector("prop_fault", injected_error=exc_cls(raw_msg)),),
+        )
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        rc = run_augur_cli(
+            ("ingest", "--connector", "prop_fault", "--limit", "1"),
+            stdout=out_buf,
+            stderr=err_buf,
+            workspace_root=ws_dir,
+            deps=fault_deps,
+        )
+        assert rc == 1
+        rendered = err_buf.getvalue().strip()
+        assert rendered.startswith("augur error: ")
+        detail = rendered.removeprefix("augur error: ")
+        trimmed = raw_msg.strip()
+        expected = f"{exc_cls.__name__}: {trimmed}" if trimmed else exc_cls.__name__
+        assert len(detail) >= 1
+        assert detail == expected
+
+
+async def test_mcp_empty_httpx_and_runtime_errors_render_class_names(tmp_path: Path) -> None:
+    """MCP research and ingest tools format empty httpx.HTTPError and RuntimeError names."""
+    for exc_obj, expected_cls in (
+        (httpx.ReadTimeout(""), "ReadTimeout"),
+        (httpx.ConnectTimeout("   "), "ConnectTimeout"),
+        (RuntimeError(""), "RuntimeError"),
+    ):
+        faulty_ingest_mcp = build_augur_mcp_server(
+            tmp_path,
+            connectors=(_SlowConnector("http_fault", injected_error=exc_obj),),
+        )
+        with pytest.raises(ToolError, match=expected_cls):
+            _ = await faulty_ingest_mcp.call_tool(
+                "augur_ingest_connector",
+                {"connector_id": "http_fault", "limit": 1},
+            )
+
+    def _timeout_transport(_req: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_timeout_transport)) as cli:
+        search_adapter = HybridWebSearchAdapter(http_client=cli)
+        mcp_deps = AugurMcpDependencies(search_provider=search_adapter)
+        faulty_research_mcp = build_augur_mcp_server(tmp_path, runtime_deps=mcp_deps)
+        with pytest.raises(ToolError, match="ReadTimeout"):
+            _ = await faulty_research_mcp.call_tool(
+                "augur_research",
+                {"query": "https://docs.example.org/timeout-target"},
+            )

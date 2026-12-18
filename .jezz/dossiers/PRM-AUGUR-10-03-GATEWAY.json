@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-10-03-GATEWAY",
+  "mandate_id": "MND-AUGUR-10-03-GATEWAY",
+  "head_sha": "bdf64335f103487d8d95a86b969ff77e0af60ca7",
+  "red_attestation_digest": "sha256:e3f75f5e76a15dd8e94158e30b6da74d8101b8ef88fdf0c968c1c6f2ca22f3f7",
+  "green_test_digest": "sha256:8a65a141badbe579419985dcc86ae6c36a8a255fe3a80e87cbc3e9b3a58e7915",
+  "artifact_digest": "sha256:27e771f021c45e9f808cd3c2d1af2cadba2082adecd6d4f7232bd8d243f6c8d2",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-10-03-GATEWAY.json",
+  "contract_obligations_checked": 19,
+  "sealed_at_iso": "2026-12-18T16:04:24Z",
+  "receipt_seal": "sha256:b58060e0d5a367c286e5b7153b666897bffb084135a1fcbed20ed903aeb6594f"
+}

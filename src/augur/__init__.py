@@ -1,7 +1,10 @@
 """Public package lobby for ``augur``."""
 
 from augur.domain import (
+    MAX_AGENT_TURN_TIMEOUT_SEC,
+    MIN_AGENT_TURN_TIMEOUT_SEC,
     BoundConnectorCapability,
+    BoundedAgentTurnTimeoutSec,
     BoundedHttpTimeoutSec,
     BoundedIngestBatchLimit,
     BoundedMontyDurationMs,
@@ -23,6 +26,7 @@ from augur.domain import (
     SynthesizedClaim,
     admits_callable_posture,
     are_distinct_model_families,
+    clamp_agent_turn_timeout_sec,
     clamp_http_timeout_sec,
     clamp_monty_duration_ms,
     clamp_monty_memory_bytes,
@@ -34,7 +38,10 @@ from augur.domain import (
 )
 
 __all__ = (
+    "MAX_AGENT_TURN_TIMEOUT_SEC",
+    "MIN_AGENT_TURN_TIMEOUT_SEC",
     "BoundConnectorCapability",
+    "BoundedAgentTurnTimeoutSec",
     "BoundedHttpTimeoutSec",
     "BoundedIngestBatchLimit",
     "BoundedMontyDurationMs",
@@ -56,6 +63,7 @@ __all__ = (
     "SynthesizedClaim",
     "admits_callable_posture",
     "are_distinct_model_families",
+    "clamp_agent_turn_timeout_sec",
     "clamp_http_timeout_sec",
     "clamp_monty_duration_ms",
     "clamp_monty_memory_bytes",

@@ -37,8 +37,8 @@
       "wall_rating": "compartment_wall",
       "module_count": 5,
       "max_modules": 35,
-      "public_symbol_count": 23,
-      "breaker_count": 19,
+      "public_symbol_count": 24,
+      "breaker_count": 20,
       "topological_rank": 2,
       "redline_status": "existing"
     },
@@ -63,7 +63,7 @@
       "wall_rating": "compartment_wall",
       "module_count": 5,
       "max_modules": 35,
-      "public_symbol_count": 7,
+      "public_symbol_count": 8,
       "breaker_count": 6,
       "topological_rank": 1,
       "redline_status": "existing"
@@ -185,6 +185,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:BoundedAgentTurnTimeoutSec",
+      "room_id": "augur",
+      "symbol_name": "BoundedAgentTurnTimeoutSec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:BoundedHttpTimeoutSec",
       "room_id": "augur",
       "symbol_name": "BoundedHttpTimeoutSec",
@@ -281,6 +289,22 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:MAX_AGENT_TURN_TIMEOUT_SEC",
+      "room_id": "augur",
+      "symbol_name": "MAX_AGENT_TURN_TIMEOUT_SEC",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:MIN_AGENT_TURN_TIMEOUT_SEC",
+      "room_id": "augur",
+      "symbol_name": "MIN_AGENT_TURN_TIMEOUT_SEC",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:MontyResourceEnvelope",
       "room_id": "augur",
       "symbol_name": "MontyResourceEnvelope",
@@ -348,6 +372,14 @@
       "pin_id": "augur::in:are_distinct_model_families",
       "room_id": "augur",
       "symbol_name": "are_distinct_model_families",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:clamp_agent_turn_timeout_sec",
+      "room_id": "augur",
+      "symbol_name": "clamp_agent_turn_timeout_sec",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -505,6 +537,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:BoundedAgentTurnTimeoutSec",
+      "room_id": "augur/domain",
+      "symbol_name": "BoundedAgentTurnTimeoutSec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:BoundedHttpTimeoutSec",
       "room_id": "augur/domain",
       "symbol_name": "BoundedHttpTimeoutSec",
@@ -625,6 +665,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:MAX_AGENT_TURN_TIMEOUT_SEC",
+      "room_id": "augur/domain",
+      "symbol_name": "MAX_AGENT_TURN_TIMEOUT_SEC",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:MAX_HTTP_TIMEOUT_SEC",
       "room_id": "augur/domain",
       "symbol_name": "MAX_HTTP_TIMEOUT_SEC",
@@ -660,6 +708,14 @@
       "pin_id": "augur/domain::in:MAX_MONTY_SUSPENSIONS",
       "room_id": "augur/domain",
       "symbol_name": "MAX_MONTY_SUSPENSIONS",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:MIN_AGENT_TURN_TIMEOUT_SEC",
+      "room_id": "augur/domain",
+      "symbol_name": "MIN_AGENT_TURN_TIMEOUT_SEC",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -772,6 +828,14 @@
       "pin_id": "augur/domain::in:are_distinct_model_families",
       "room_id": "augur/domain",
       "symbol_name": "are_distinct_model_families",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:clamp_agent_turn_timeout_sec",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_agent_turn_timeout_sec",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1311,6 +1375,12 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/domain::cb:clamp_agent_turn_timeout_sec",
+      "room_id": "augur/domain",
+      "symbol_name": "clamp_agent_turn_timeout_sec",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/domain::cb:clamp_http_timeout_sec",
       "room_id": "augur/domain",
       "symbol_name": "clamp_http_timeout_sec",
@@ -1559,11 +1629,12 @@
         "SearchQuery",
         "SearchResultItem",
         "are_distinct_model_families",
+        "clamp_agent_turn_timeout_sec",
         "clamp_http_timeout_sec",
         "classify_model_family",
         "is_antigravity_model_spec"
       ],
-      "call_count": 18,
+      "call_count": 21,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },
@@ -1788,5 +1859,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:77d3b47f2e20cdc2db4a70e9b7ae5c4aa63b9ab4a3365fd17e357fafb6405bb5"
+  "netlist_digest": "sha256:d74083ceeef59907584ee849d1e6eed6e3f3686a220fa3ab6b46ce83ce7de7fa"
 }
