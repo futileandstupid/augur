@@ -152,24 +152,27 @@ def _format_audit_prompt(
     claim: SynthesizedClaim,
     passages: Sequence[IndexedPassage],
 ) -> str:
-    by_uri: dict[str, list[IndexedPassage]] = {}
+    by_artifact: dict[tuple[str, str], list[IndexedPassage]] = {}
     for passage in passages:
-        by_uri.setdefault(passage.provenance.artifact_uri, []).append(passage)
+        key = (passage.provenance.artifact_uri, passage.provenance.artifact_sha256)
+        by_artifact.setdefault(key, []).append(passage)
 
     evidence_lines: list[str] = []
     for span in claim.provenance_spans:
-        uri_passages = by_uri.get(span.artifact_uri)
-        if not uri_passages:
+        key_passages = by_artifact.get((span.artifact_uri, span.artifact_sha256))
+        if not key_passages:
             continue
-        for line in _extract_span_window_lines(span, _merge_artifact_segments(uri_passages)):
+        for line in _extract_span_window_lines(span, _merge_artifact_segments(key_passages)):
             if line not in evidence_lines:
                 evidence_lines.append(line)
 
     if not evidence_lines:
-        cited_uris = {s.artifact_uri for s in claim.provenance_spans}
-        fallback = [p for p in passages if p.provenance.artifact_uri in cited_uris] or list(
-            passages[:8]
-        )
+        cited_keys = {(s.artifact_uri, s.artifact_sha256) for s in claim.provenance_spans}
+        fallback = [
+            p
+            for p in passages
+            if (p.provenance.artifact_uri, p.provenance.artifact_sha256) in cited_keys
+        ] or list(passages[:8])
         evidence_lines = [
             f"- [{p.provenance.artifact_uri} sha256={p.provenance.artifact_sha256} "
             f"bytes={p.provenance.start_byte}..{p.provenance.end_byte}]: {p.text[:4000]}"
@@ -219,6 +222,7 @@ async def verify_dossier_claims(
     active_model = resolve_runtime_research_model(
         reviewer_model,
         injected_model=reviewer_runtime_model,
+        timeout_sec=clamped_turn_timeout,
     )
     reviewer_agent: Agent[None, ClaimAuditDecision] = Agent(
         active_model,

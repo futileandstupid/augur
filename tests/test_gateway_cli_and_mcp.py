@@ -792,3 +792,34 @@ def test_cli_exception_diagnostic_never_blank_property(
         expected = f"{exc_cls.__name__}: {trimmed}" if trimmed else exc_cls.__name__
         assert len(detail) >= 1
         assert detail == expected
+
+
+async def test_mcp_empty_httpx_and_runtime_errors_render_class_names(tmp_path: Path) -> None:
+    """MCP research and ingest tools format empty httpx.HTTPError and RuntimeError names."""
+    for exc_obj, expected_cls in (
+        (httpx.ReadTimeout(""), "ReadTimeout"),
+        (httpx.ConnectTimeout("   "), "ConnectTimeout"),
+        (RuntimeError(""), "RuntimeError"),
+    ):
+        faulty_ingest_mcp = build_augur_mcp_server(
+            tmp_path,
+            connectors=(_SlowConnector("http_fault", injected_error=exc_obj),),
+        )
+        with pytest.raises(ToolError, match=expected_cls):
+            _ = await faulty_ingest_mcp.call_tool(
+                "augur_ingest_connector",
+                {"connector_id": "http_fault", "limit": 1},
+            )
+
+    def _timeout_transport(_req: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_timeout_transport)) as cli:
+        search_adapter = HybridWebSearchAdapter(http_client=cli)
+        mcp_deps = AugurMcpDependencies(search_provider=search_adapter)
+        faulty_research_mcp = build_augur_mcp_server(tmp_path, runtime_deps=mcp_deps)
+        with pytest.raises(ToolError, match="ReadTimeout"):
+            _ = await faulty_research_mcp.call_tool(
+                "augur_research",
+                {"query": "https://docs.example.org/timeout-target"},
+            )

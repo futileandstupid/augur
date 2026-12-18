@@ -30,19 +30,25 @@ type GuardedWebSearch = Annotated[WebSearch[object], InstanceGuard(WebSearch)]
 type GuardedWebFetch = Annotated[WebFetch[object], InstanceGuard(WebFetch)]
 type BoundedResponseBytes = Annotated[int, Field(ge=1_024, le=524_288)]
 
+_HTML_COMMENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"<!--.*?(?:-->|\Z)",
+    flags=re.DOTALL,
+)
 _SELF_CLOSING_SCRIPT_STYLE_RE: Final[re.Pattern[str]] = re.compile(
-    r"<(?:script|style)\b[^>]*/\s*>",
+    r"""<(?:script|style)\b(?:[^>"'/]|/(?!\s*>)|"[^"]*"|'[^']*')*/\s*>""",
     flags=re.IGNORECASE,
 )
 _PAIRED_SCRIPT_STYLE_RE: Final[re.Pattern[str]] = re.compile(
-    r"<(script|style)\b[^>]*>.*?</\1\s*>",
+    r"""<(script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>.*?</\1\s*>""",
     flags=re.IGNORECASE | re.DOTALL,
 )
 _UNCLOSED_SCRIPT_STYLE_RE: Final[re.Pattern[str]] = re.compile(
-    r"<(?:script|style)\b[^>]*>.*\Z",
+    r"""<(?:script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>.*\Z""",
     flags=re.IGNORECASE | re.DOTALL,
 )
-_TAG_STRIP_RE: Final[re.Pattern[str]] = re.compile(r"<[^>]+>")
+_TAG_STRIP_RE: Final[re.Pattern[str]] = re.compile(
+    r"""<(?:/?[A-Za-z]|!|\?)(?:[^>"']|"[^"]*"|'[^']*')*>""",
+)
 _TITLE_EXTRACT_RE: Final[re.Pattern[str]] = re.compile(
     r"<title[^>]*>(.*?)</title>",
     flags=re.IGNORECASE | re.DOTALL,
@@ -192,7 +198,8 @@ async def _validate_http_target_url(
 
 
 def _clean_html_fragment(fragment: str) -> str:
-    without_self_closing = _SELF_CLOSING_SCRIPT_STYLE_RE.sub(" ", fragment)
+    without_comments = _HTML_COMMENT_RE.sub(" ", fragment)
+    without_self_closing = _SELF_CLOSING_SCRIPT_STYLE_RE.sub(" ", without_comments)
     without_blocks = _PAIRED_SCRIPT_STYLE_RE.sub(" ", without_self_closing)
     without_unclosed = _UNCLOSED_SCRIPT_STYLE_RE.sub(" ", without_blocks)
     without_tags = _TAG_STRIP_RE.sub(" ", without_unclosed)
@@ -207,12 +214,12 @@ def _normalize_fetched_body(
     lowered_ct = content_type_header.lower()
     media_type = content_type_header.split(";", maxsplit=1)[0].strip() or "text/plain"
     if "html" not in lowered_ct and "<html" not in raw_text[:512].lower():
-        clean_plain = raw_text.strip()[:_MAX_FETCHED_TEXT_CHARS] or fallback_url
+        clean_plain = raw_text.strip()[:_MAX_FETCHED_TEXT_CHARS]
         return fallback_url[:512], clean_plain, media_type
 
     title_match = _TITLE_EXTRACT_RE.search(raw_text)
     extracted_title = _clean_html_fragment(title_match.group(1))[:512] if title_match else ""
-    bounded_text = _clean_html_fragment(raw_text)[:_MAX_FETCHED_TEXT_CHARS] or fallback_url
+    bounded_text = _clean_html_fragment(raw_text)[:_MAX_FETCHED_TEXT_CHARS]
     return (extracted_title or fallback_url[:512]), bounded_text, "text/plain"
 
 

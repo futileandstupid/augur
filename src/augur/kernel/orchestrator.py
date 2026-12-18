@@ -50,6 +50,8 @@ type GuardedHybridIndex = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPo
 type BoundedMaxSources = Annotated[int, Field(ge=1, le=25)]
 
 _MAX_SEARCH_CANDIDATE_POOL: Final[int] = 50
+_MAX_HYBRID_PREFETCH_K: Final[int] = 200
+_MAX_SYNTHESIS_PASSAGES: Final[int] = 20
 _PASSAGE_CHUNK_TARGET_BYTES: Final[int] = 4_000
 _MAX_CHUNKS_PER_DOCUMENT: Final[int] = 24
 _CHUNK_BREAK_LOOKBACK_BYTES: Final[int] = 600
@@ -118,6 +120,49 @@ async def _try_fetch_non_empty_document(
     return fetched, ""
 
 
+async def _collect_distinct_fetched_documents(
+    candidates: Sequence[SearchResultItem],
+    search_provider: SearchProviderPort,
+    query_text: str,
+    max_sources: int,
+    clamped_timeout: int,
+) -> list[FetchedDocument]:
+    budget = LoopBudget(max_steps=len(candidates))
+    seen_candidates: set[str] = set()
+    collected_urls: set[str] = set()
+    docs: list[FetchedDocument] = []
+    failures: list[str] = []
+    idx = 0
+    while idx < len(candidates) and len(docs) < max_sources:
+        budget.tick()
+        candidate_url = candidates[idx].url.strip()
+        idx += 1
+        if candidate_url in seen_candidates:
+            continue
+        seen_candidates.add(candidate_url)
+        fetched, err_note = await _try_fetch_non_empty_document(
+            search_provider,
+            candidate_url,
+            clamped_timeout,
+        )
+        if fetched is None:
+            failures.append(err_note)
+            continue
+        if fetched.url in collected_urls:
+            continue
+        collected_urls.add(fetched.url)
+        seen_candidates.add(fetched.url)
+        docs.append(fetched)
+    if not docs:
+        summary = "; ".join(failures[:5])
+        msg = (
+            f"Zero of {len(candidates)} candidate URLs yielded a valid non-empty document "
+            f"for query '{query_text}': {summary}"
+        )
+        raise ValueError(msg)
+    return docs
+
+
 async def _discover_and_fetch_documents(
     config: ResearchRunConfig,
     search_provider: SearchProviderPort,
@@ -139,30 +184,13 @@ async def _discover_and_fetch_documents(
         msg = f"SearchProviderPort returned zero candidate sources for query '{config.query}'."
         raise ValueError(msg)
 
-    budget = LoopBudget(max_steps=len(candidates))
-    docs: list[FetchedDocument] = []
-    failures: list[str] = []
-    idx = 0
-    while idx < len(candidates) and len(docs) < config.max_sources:
-        budget.tick()
-        fetched, err_note = await _try_fetch_non_empty_document(
-            search_provider,
-            candidates[idx].url,
-            clamped_timeout,
-        )
-        if fetched is not None:
-            docs.append(fetched)
-        else:
-            failures.append(err_note)
-        idx += 1
-    if not docs:
-        summary = "; ".join(failures[:5])
-        msg = (
-            f"Zero of {len(candidates)} candidate URLs yielded a valid non-empty document "
-            f"for query '{config.query}': {summary}"
-        )
-        raise ValueError(msg)
-    return docs
+    return await _collect_distinct_fetched_documents(
+        candidates,
+        search_provider,
+        config.query,
+        config.max_sources,
+        clamped_timeout,
+    )
 
 
 def _select_utf8_chunk_end(encoded: bytes, start_byte: int, max_chunk_bytes: int) -> int:
@@ -248,7 +276,7 @@ def _archive_documents_atomically(
             _partition_document_passages(
                 encoded,
                 receipt,
-                f"{dossier_id}_src_{doc_idx}",
+                f"{dossier_id}_src_{doc_idx}_{receipt.sha256_hex[:12]}",
                 corpus_namespace,
             )
         )
@@ -293,6 +321,46 @@ def _verify_single_span_against_lake(
         raise ValueError(msg)
 
 
+def _lexical_overlap_score(query_terms: frozenset[str], text: str) -> int:
+    if not query_terms:
+        return 0
+    lowered = text.lower()
+    return sum(1 for term in query_terms if term in lowered)
+
+
+def _select_run_synthesis_passages(
+    hybrid_index: HybridIndexPort,
+    corpus_namespace: str,
+    query: str,
+    passages: tuple[IndexedPassage, ...],
+) -> tuple[IndexedPassage, ...]:
+    target_k = min(_MAX_SYNTHESIS_PASSAGES, len(passages))
+    current_by_id = {p.passage_id: p for p in passages}
+    ranked_hits = hybrid_index.search_hybrid(
+        corpus_namespace,
+        query,
+        top_k=_MAX_HYBRID_PREFETCH_K,
+    )
+    selected: list[IndexedPassage] = []
+    seen_ids: set[str] = set()
+    for hit in ranked_hits:
+        matched = current_by_id.get(hit.passage.passage_id)
+        if matched is None or matched.passage_id in seen_ids:
+            continue
+        if hit.passage.provenance != matched.provenance:
+            continue
+        selected.append(matched)
+        seen_ids.add(matched.passage_id)
+        if len(selected) >= target_k:
+            return tuple(selected)
+    if len(selected) < target_k:
+        q_terms = frozenset(t for t in query.lower().split() if t)
+        remaining = [p for p in passages if p.passage_id not in seen_ids]
+        remaining.sort(key=lambda p: -_lexical_overlap_score(q_terms, p.text))
+        selected.extend(remaining[: target_k - len(selected)])
+    return tuple(selected) or passages[:target_k]
+
+
 def _format_synthesis_prompt(query: str, passages: Sequence[IndexedPassage]) -> str:
     blocks = [
         f"Research Query: {query}",
@@ -304,7 +372,7 @@ def _format_synthesis_prompt(query: str, passages: Sequence[IndexedPassage]) -> 
         blocks.append(
             f"- passage_id={passage.passage_id} | artifact_uri={sp.artifact_uri} | "
             f"artifact_sha256={sp.artifact_sha256} | valid_bytes={sp.start_byte}..{sp.end_byte}\n"
-            f"  content: {passage.text[:6000]}"
+            f"  content: {passage.text}"
         )
     return "\n".join(blocks)
 
@@ -328,23 +396,23 @@ async def run_epistemic_research(
         artifact_lake,
         hybrid_index,
     )
-    ranked_hits = hybrid_index.search_hybrid(
+    synthesis_passages = _select_run_synthesis_passages(
+        hybrid_index,
         config.corpus_namespace,
         config.query,
-        top_k=min(20, len(passages)),
+        passages,
     )
-    synthesis_passages = tuple(h.passage for h in ranked_hits) or passages
-
+    clamped_agent_timeout = clamp_agent_turn_timeout_sec(config.agent_timeout_sec)
     synth_model = resolve_runtime_research_model(
         config.synthesizer_model,
         injected_model=synthesizer_runtime_model,
+        timeout_sec=clamped_agent_timeout,
     )
     synth_agent: Agent[None, DraftSynthesisOutput] = Agent(
         synth_model,
         output_type=DraftSynthesisOutput,
         instructions=_SYNTHESIZER_INSTRUCTIONS,
     )
-    clamped_agent_timeout = clamp_agent_turn_timeout_sec(config.agent_timeout_sec)
     prompt = _format_synthesis_prompt(config.query, synthesis_passages)
     async with asyncio.timeout(float(clamped_agent_timeout)):
         synth_run = await synth_agent.run(prompt)

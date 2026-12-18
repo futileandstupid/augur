@@ -1634,7 +1634,7 @@
         "classify_model_family",
         "is_antigravity_model_spec"
       ],
-      "call_count": 20,
+      "call_count": 21,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },

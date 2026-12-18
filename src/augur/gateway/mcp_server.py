@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Final
 
+import httpx
 from alloy.domain import ValidatedCoreEnvelope
 from bedrock.domain import ArtifactLakePort, HybridIndexPort
 from bedrock.index import LanceHybridIndex
@@ -167,7 +168,14 @@ async def _execute_mcp_research(
             ),
             falsifier_runtime_model=(deps.falsifier_model_override if deps is not None else None),
         )
-    except (ValidationError, ValueError, TypeError, OSError) as exc:
+    except (
+        ValidationError,
+        ValueError,
+        TypeError,
+        RuntimeError,
+        OSError,
+        httpx.HTTPError,
+    ) as exc:
         raise ToolError(_format_mcp_tool_error(exc)) from exc
 
 
@@ -183,7 +191,14 @@ async def _execute_mcp_connector_ingest(
         raise ToolError(msg)
     try:
         envelopes = await connector.ingest_batch(limit=limit)
-    except (ValidationError, ValueError, TypeError, OSError) as exc:
+    except (
+        ValidationError,
+        ValueError,
+        TypeError,
+        RuntimeError,
+        OSError,
+        httpx.HTTPError,
+    ) as exc:
         raise ToolError(_format_mcp_tool_error(exc)) from exc
     return McpConnectorIngestReport(
         connector_id=connector.connector_id,

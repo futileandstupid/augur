@@ -265,6 +265,58 @@
       "contract_symbols": [
         "test_seal_augur_workspace_writes_blueprint_and_dossier_atomically"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-05-KERNEL-FIX",
+      "title": "Harden kernel search normalization, cross-run hybrid isolation, URL deduplication, digest-aligned falsification windows, and Antigravity turn timeouts",
+      "artifact_digest": "fad9aeed48c8fbc1bb23a0b45fb47acdbc54471afc4211f7c96ce826c60bbfc3",
+      "invariants": [
+        "INV-019 (augur.kernel.falsifier.verify_dossier_claims): Falsification span window merging groups strictly by (artifact_uri, artifact_sha256) so distinct artifact digests sharing a URI are never spliced or cross-matched.",
+        "INV-020 (augur.kernel.orchestrator.run_epistemic_research): HTML sanitization strips comments before script/style removal and honors quoted tag attributes without truncating inequality text, while run_epistemic_research isolates search_hybrid synthesis passages to the active run's archived receipts without [:6000] chunk truncation.",
+        "INV-021 (augur.kernel.providers.resolve_runtime_research_model): resolve_runtime_research_model forwards clamped agent_timeout_sec to AntigravityCliModel so antigravity:* synthesis and falsification turns honor BoundedAgentTurnTimeoutSec up to 300s.",
+        "INV-022 (augur.kernel.search.HybridWebSearchAdapter): HybridWebSearchAdapter preserves empty content_text on empty or script-only HTTP 200 responses rather than substituting fallback_url, and _discover_and_fetch_documents deduplicates pre-fetch and post-redirect URLs during candidate backfill."
+      ],
+      "contract_symbols": [
+        "augur.kernel.providers.resolve_runtime_research_model",
+        "augur.kernel.search.HybridWebSearchAdapter",
+        "augur.kernel.falsifier.verify_dossier_claims",
+        "augur.kernel.orchestrator.run_epistemic_research",
+        "test_research_orchestrator_provenance_and_falsification"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-06-GATEWAY-FIX",
+      "title": "Catch httpx.HTTPError and RuntimeError in MCP tool wrappers with non-empty diagnostic class names",
+      "artifact_digest": "c64bd03b676aab736ebb17c4450226c98abc87738cb8ddb79777ae256972cb0d",
+      "invariants": [
+        "INV-023 (augur.gateway.mcp_server.build_augur_mcp_server): MCP research and connector ingestion tool wrappers catch httpx.HTTPError and RuntimeError alongside ValidationError, ValueError, TypeError, and OSError, formatting empty-message exceptions with their class name so ToolError is never blank."
+      ],
+      "contract_symbols": [
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "test_augur_cli_dry_run_and_mcp_posture"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-07-SEAL",
+      "title": "Refresh Workspace blueprint.json and dossier.json Occupancy Seal",
+      "artifact_digest": "c64bd03b676aab736ebb17c4450226c98abc87738cb8ddb79777ae256972cb0d",
+      "invariants": [
+        "INV-010 (test_seal_augur_workspace_writes_blueprint_and_dossier_atomically): seal_augur_workspace atomically writes refreshed blueprint.json and OCCUPANCY_SEALED dossier.json matching all 26 workspace units."
+      ],
+      "contract_symbols": [
+        "test_seal_augur_workspace_writes_blueprint_and_dossier_atomically"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-08-SEAL",
+      "title": "Refresh Workspace blueprint.json and dossier.json Occupancy Seal",
+      "artifact_digest": "c64bd03b676aab736ebb17c4450226c98abc87738cb8ddb79777ae256972cb0d",
+      "invariants": [
+        "INV-010 (test_seal_augur_workspace_writes_blueprint_and_dossier_atomically): seal_augur_workspace atomically writes refreshed blueprint.json and OCCUPANCY_SEALED dossier.json matching all 26 workspace units."
+      ],
+      "contract_symbols": [
+        "test_seal_augur_workspace_writes_blueprint_and_dossier_atomically"
+      ]
     }
   ],
   "architectural_notes": [],

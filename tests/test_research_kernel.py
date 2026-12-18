@@ -5,13 +5,15 @@ import os
 import socket
 import tempfile
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Final
 
 import httpx
 import pytest
 from bedrock.domain import (
+    EmbeddingVectorTuple,
+    HybridSearchHit,
     IndexedPassage,
     ProvenanceSpan,
     compute_sha256_hex,
@@ -21,7 +23,7 @@ from bedrock.index import LanceHybridIndex
 from bedrock.local import LocalCasArtifactLake
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from jezz.agents.agy_model import AntigravityCliModel
+from jezz.agents.agy_model import AgyTurnResult, AntigravityCliModel
 from jezz.guards import BudgetExceededError, ContainedPath
 from jezz.secrets import EnvVarSecretProvider
 from pydantic_ai.capabilities import WebFetch, WebSearch
@@ -1067,3 +1069,513 @@ async def test_decoupled_agent_turn_timeout_and_search_candidate_backfill(
             synthesizer_runtime_model=FunctionModel(_slow_synth),
             falsifier_runtime_model=FunctionModel(_slow_reviewer),
         )
+
+
+def _build_adversarial_backfill_adapter(
+    fetched_paths: list[str],
+) -> tuple[HybridWebSearchAdapter, httpx.AsyncClient]:
+    wal_html = (
+        "<html><head><title>WAL Spec</title>"
+        '<script data-pat="a/>">const s = "QUOTED_ATTR_JS_LEAK";</script></head><body>'
+        '<!-- <script src="legacy.js"> --><!-- a > b -->'
+        "<p>When frame < max_frame and size > 0, WAL_ADVERSARIAL_WITNESS holds.</p>"
+        "</body></html>"
+    )
+
+    async def _search_fn(query: SearchQuery) -> tuple[SearchResultItem, ...]:
+        urls = (
+            "https://empty.example.org/blank-200",
+            "https://spa.example.org/js-only",
+            "https://docs.example.org/wal",
+            "https://docs.example.org/wal",
+            "http://docs.example.org/wal",
+            "https://docs.example.org/checkpoint",
+        )
+        return tuple(
+            SearchResultItem(url=u, title=f"Cand {i}", snippet="wal")
+            for i, u in enumerate(urls[: query.max_results])
+        )
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        fetched_paths.append(f"{request.url.scheme}://{request.url.host}{request.url.path}")
+        if request.url.host == "empty.example.org":
+            return httpx.Response(200, text="   \n\t  ", headers={"content-type": "text/plain"})
+        if request.url.host == "spa.example.org":
+            return httpx.Response(
+                200,
+                text="<html><body><script>mountSpa()</script><style>.x{}</style></body></html>",
+                headers={"content-type": "text/html"},
+            )
+        if request.url.scheme == "http" and request.url.path == "/wal":
+            return httpx.Response(301, headers={"location": "https://docs.example.org/wal"})
+        if request.url.path == "/wal":
+            return httpx.Response(200, text=wal_html, headers={"content-type": "text/html"})
+        return httpx.Response(
+            200,
+            text="Checkpoint starvation prevention witness (CHECKPOINT_DOC_2).",
+            headers={"content-type": "text/plain"},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    return HybridWebSearchAdapter(search_backend=_search_fn, http_client=client), client
+
+
+async def test_http_empty_body_backfill_url_dedup_and_adversarial_html(tmp_path: Path) -> None:
+    """Real HTTP empty/JS shells skip, redirects dedup, and HTML comments sanitize (INV-020/022)."""
+    fetched_paths: list[str] = []
+    adapter, client = _build_adversarial_backfill_adapter(fetched_paths)
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "adv_lake"))
+    index = LanceHybridIndex(ContainedPath.from_parts(tmp_path, "adv_lance"), artifact_lake=lake)
+
+    def _synth_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        assert "WAL_ADVERSARIAL_WITNESS" in prompt_txt
+        assert "When frame < max_frame and size > 0" in prompt_txt
+        assert "QUOTED_ATTR_JS_LEAK" not in prompt_txt
+        assert "b -->" not in prompt_txt
+        assert "empty.example.org" not in prompt_txt
+        assert "spa.example.org" not in prompt_txt
+        assert "CHECKPOINT_DOC_2" in prompt_txt
+        hits = index.search_hybrid("adv_ns", "WAL_ADVERSARIAL_WITNESS", top_k=4)
+        sp = hits[0].passage.provenance
+        return _make_structured_output_call(
+            info,
+            {
+                "claims": [
+                    {
+                        "claim_id": "CLM-ADV-01",
+                        "statement": "WAL checkpoint inequalities and HTML comment sanitization.",
+                        "provenance_spans": [
+                            {
+                                "artifact_uri": sp.artifact_uri,
+                                "artifact_sha256": sp.artifact_sha256,
+                                "start_byte": sp.start_byte,
+                                "end_byte": sp.end_byte,
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    def _rev_fn(_m: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return _make_structured_output_call(info, {"outcome": "supported", "rationale": "ok"})
+
+    async with client:
+        blank_doc = await adapter.fetch("https://empty.example.org/blank-200")
+        spa_doc = await adapter.fetch("https://spa.example.org/js-only")
+        assert blank_doc.content_text == ""
+        assert spa_doc.content_text == ""
+        fetched_paths.clear()
+        dossier = await run_epistemic_research(
+            ResearchRunConfig(
+                dossier_id="DOS-ADV-01",
+                query="WAL_ADVERSARIAL_WITNESS",
+                synthesizer_model="google:gemini-3.8-flash",
+                falsifier_model="anthropic:claude-sonnet-4-6",
+                corpus_namespace="adv_ns",
+                max_sources=2,
+            ),
+            search_provider=adapter,
+            artifact_lake=lake,
+            hybrid_index=index,
+            synthesizer_runtime_model=FunctionModel(_synth_fn),
+            falsifier_runtime_model=FunctionModel(_rev_fn),
+        )
+    assert len(dossier.archived_artifacts) == 2
+    assert fetched_paths.count("https://docs.example.org/wal") == 2
+    assert fetched_paths.count("http://docs.example.org/wal") == 1
+
+
+async def test_sequential_runs_isolate_shared_hybrid_namespace_and_dense_chunks(
+    tmp_path: Path,
+) -> None:
+    """Second run in shared corpus_namespace excludes prior-run URIs and preserves dense chunks."""
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "shared_lake"))
+    index = LanceHybridIndex(
+        ContainedPath.from_parts(tmp_path, "shared_lance"),
+        artifact_lake=lake,
+    )
+    run1_body = ("sqlite wal concurrent readers " * 40).strip()
+    run2_body = ("漢" * 48_000) + " " + ("x" * 6_400) + " sqlite DENSE_TAIL_WITNESS_6600"
+
+    def _make_single_doc_adapter(body: str) -> tuple[HybridWebSearchAdapter, httpx.AsyncClient]:
+        async def _s(_q: SearchQuery) -> tuple[SearchResultItem, ...]:
+            return (SearchResultItem(url="https://docs.example.org/doc", title="D", snippet="d"),)
+
+        cli = httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=body))
+        )
+        return HybridWebSearchAdapter(search_backend=_s, http_client=cli), cli
+
+    def _rev_fn(_m: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return _make_structured_output_call(info, {"outcome": "supported", "rationale": "ok"})
+
+    ad1, cli1 = _make_single_doc_adapter(run1_body)
+    async with cli1:
+        d1 = await run_epistemic_research(
+            ResearchRunConfig(
+                dossier_id="DOS-A1",
+                query="sqlite wal concurrent readers",
+                synthesizer_model="google:gemini-3.8-flash",
+                falsifier_model="anthropic:claude-sonnet-4-6",
+                max_sources=1,
+            ),
+            search_provider=ad1,
+            artifact_lake=lake,
+            hybrid_index=index,
+            synthesizer_runtime_model=FunctionModel(
+                lambda _m, info: _make_structured_output_call(
+                    info,
+                    {
+                        "claims": [
+                            {
+                                "claim_id": "CLM-R1",
+                                "statement": "Run 1 statement.",
+                                "provenance_spans": [
+                                    {
+                                        "artifact_uri": (
+                                            f"cas://sha256/{compute_sha256_hex(run1_body.encode())}"
+                                        ),
+                                        "artifact_sha256": compute_sha256_hex(run1_body.encode()),
+                                        "start_byte": 0,
+                                        "end_byte": 24,
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                )
+            ),
+            falsifier_runtime_model=FunctionModel(_rev_fn),
+        )
+    run1_uri = d1.archived_artifacts[0].artifact_uri
+
+    def _run2_synth(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        assert run1_uri not in prompt_txt
+        assert "DENSE_TAIL_WITNESS_6600" in prompt_txt
+        raw2 = run2_body.encode("utf-8")
+        sha2 = compute_sha256_hex(raw2)
+        return _make_structured_output_call(
+            info,
+            {
+                "claims": [
+                    {
+                        "claim_id": "CLM-R2",
+                        "statement": "Run 2 isolated statement.",
+                        "provenance_spans": [
+                            {
+                                "artifact_uri": f"cas://sha256/{sha2}",
+                                "artifact_sha256": sha2,
+                                "start_byte": len(raw2) - 24,
+                                "end_byte": len(raw2),
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    ad2, cli2 = _make_single_doc_adapter(run2_body)
+    async with cli2:
+        d2 = await run_epistemic_research(
+            ResearchRunConfig(
+                dossier_id="DOS-Z2",
+                query="sqlite wal concurrent readers",
+                synthesizer_model="google:gemini-3.8-flash",
+                falsifier_model="anthropic:claude-sonnet-4-6",
+                max_sources=1,
+            ),
+            search_provider=ad2,
+            artifact_lake=lake,
+            hybrid_index=index,
+            synthesizer_runtime_model=FunctionModel(_run2_synth),
+            falsifier_runtime_model=FunctionModel(_rev_fn),
+        )
+    assert d2.archived_artifacts[0].artifact_uri != run1_uri
+
+
+class _RecordingAgyRunner:
+    """AntigravityRunnerPort test double recording forwarded timeout_sec deadlines."""
+
+    def __init__(self) -> None:
+        self.recorded_timeouts: list[float] = []
+
+    async def run_turn(
+        self,
+        agy_model: str,
+        prompt: str,
+        *,
+        conversation_id: str | None = None,
+        timeout_sec: float = 240.0,
+    ) -> AgyTurnResult:
+        _ = (agy_model, prompt, conversation_id)
+        self.recorded_timeouts.append(timeout_sec)
+        return AgyTurnResult(
+            conversation_id="conv-1",
+            response_text='{"outcome": "supported", "rationale": "ok"}',
+            input_tokens=10,
+            output_tokens=5,
+        )
+
+
+async def test_agy_timeout_forwarding_and_sha_isolated_falsification_segments() -> None:
+    """Forwards 300s timeout to AntigravityCliModel and isolates digests in audit prompts."""
+    runner = _RecordingAgyRunner()
+    resolved = resolve_runtime_research_model(
+        "antigravity:claude-opus-4-6",
+        agy_runner=runner,
+        timeout_sec=300,
+    )
+    assert isinstance(resolved, AntigravityCliModel)
+
+    v1_raw = b"Spec v1 normative text."
+    v2_raw = b"Spec v1 normative text. STALE_V2_TAIL_CONTAMINATION"
+    sha1 = compute_sha256_hex(v1_raw)
+    sha2 = compute_sha256_hex(v2_raw)
+    shared_uri = "https://docs.example.org/spec"
+    p_v1 = IndexedPassage(
+        passage_id="p-v1",
+        corpus_namespace="ns",
+        text=v1_raw.decode("utf-8"),
+        provenance=ProvenanceSpan(
+            artifact_uri=shared_uri,
+            artifact_sha256=sha1,
+            start_byte=0,
+            end_byte=len(v1_raw),
+        ),
+    )
+    p_v2 = IndexedPassage(
+        passage_id="p-v2",
+        corpus_namespace="ns",
+        text=v2_raw.decode("utf-8"),
+        provenance=ProvenanceSpan(
+            artifact_uri=shared_uri,
+            artifact_sha256=sha2,
+            start_byte=0,
+            end_byte=len(v2_raw),
+        ),
+    )
+    claim = SynthesizedClaim(
+        claim_id="CLM-SHA-ISO",
+        statement="Spec v1 normative claim.",
+        provenance_spans=(p_v1.provenance,),
+    )
+
+    def _check_prompt(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        leaked = "STALE_V2_TAIL_CONTAMINATION" in prompt_txt
+        return _make_structured_output_call(
+            info,
+            {"outcome": "refuted" if leaked else "supported", "rationale": "Checked digest."},
+        )
+
+    verdicts = await verify_dossier_claims(
+        (claim,),
+        (p_v1, p_v2),
+        synthesizer_model="google:gemini-3.8-flash",
+        reviewer_model="anthropic:claude-sonnet-4-6",
+        reviewer_runtime_model=FunctionModel(_check_prompt),
+    )
+    assert verdicts[0].outcome == ClaimDisposition.SUPPORTED
+    agy_verdicts = await verify_dossier_claims(
+        (claim,),
+        (p_v1,),
+        synthesizer_model="google:gemini-3.8-flash",
+        reviewer_model="antigravity:claude-opus-4-6",
+        reviewer_runtime_model=resolved,
+        agent_timeout_sec=300,
+    )
+    assert agy_verdicts[0].outcome == ClaimDisposition.SUPPORTED
+    assert runner.recorded_timeouts == [300.0]
+
+    unindexed_span = ProvenanceSpan(
+        artifact_uri=f"cas://sha256/{'f' * 64}",
+        artifact_sha256="f" * 64,
+        start_byte=0,
+        end_byte=10,
+    )
+    fallback_claim = SynthesizedClaim(
+        claim_id="CLM-FALLBACK",
+        statement="Claim against unindexed span exercises fallback prompt lines.",
+        provenance_spans=(unindexed_span,),
+    )
+    fb_verdicts = await verify_dossier_claims(
+        (fallback_claim,),
+        (p_v1,),
+        synthesizer_model="google:gemini-3.8-flash",
+        reviewer_model="anthropic:claude-sonnet-4-6",
+        reviewer_runtime_model=FunctionModel(_check_prompt),
+    )
+    assert fb_verdicts[0].outcome == ClaimDisposition.SUPPORTED
+
+
+@settings(deadline=None, max_examples=15)
+@given(
+    js_var=st.from_regex(r"[A-Za-z]{4,12}", fullmatch=True),
+    body_word=st.from_regex(r"[A-Za-z]{5,14}", fullmatch=True),
+)
+async def test_all_empty_http_200_fail_closed_and_html_comment_script_property(
+    js_var: str,
+    body_word: str,
+) -> None:
+    """All-empty HTTP 200 responses fail closed; comments/quoted attrs never drop body text."""
+    html_doc = (
+        f'<html><body><!-- <script src="old.js"> --><!-- x > y -->'
+        f'<script data-close="x/>">const {js_var} = "LEAK_TOKEN_99";</script>'
+        f"<p>Alpha < Beta and Gamma > Delta {body_word}</p></body></html>"
+    )
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/prop":
+            return httpx.Response(200, text=html_doc, headers={"content-type": "text/html"})
+        return httpx.Response(200, text="<html><body><script>noop()</script></body></html>")
+
+    async def _empty_search(_q: SearchQuery) -> tuple[SearchResultItem, ...]:
+        return (
+            SearchResultItem(url="https://docs.example.org/e1", title="E1", snippet="e"),
+            SearchResultItem(url="https://docs.example.org/e2", title="E2", snippet="e"),
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as cli:
+        adapter = HybridWebSearchAdapter(search_backend=_empty_search, http_client=cli)
+        prop_doc = await adapter.fetch("https://docs.example.org/prop")
+        assert body_word in prop_doc.content_text
+        assert "Alpha < Beta and Gamma > Delta" in prop_doc.content_text
+        assert "LEAK_TOKEN_99" not in prop_doc.content_text
+        with tempfile.TemporaryDirectory() as raw_dir:
+            root = Path(raw_dir).resolve()
+            lake = LocalCasArtifactLake(ContainedPath.from_parts(root, "lk"))
+            idx = LanceHybridIndex(ContainedPath.from_parts(root, "ix"), artifact_lake=lake)
+            noop_model = FunctionModel(
+                lambda _m, info: _make_structured_output_call(
+                    info,
+                    {"outcome": "supported", "rationale": "ok"},
+                )
+            )
+            with pytest.raises(ValueError, match="non-empty"):
+                await run_epistemic_research(
+                    ResearchRunConfig(
+                        dossier_id="DOS-EMPTY-200",
+                        query="empty check",
+                        synthesizer_model="google:gemini-3.8-flash",
+                        falsifier_model="anthropic:claude-sonnet-4-6",
+                        max_sources=1,
+                    ),
+                    search_provider=adapter,
+                    artifact_lake=lake,
+                    hybrid_index=idx,
+                    synthesizer_runtime_model=noop_model,
+                    falsifier_runtime_model=noop_model,
+                )
+
+
+class _StaleWindowHybridIndex:
+    """HybridIndexPort double simulating a saturated index returning stale/colliding hits."""
+
+    def __init__(self) -> None:
+        self._upserted: list[IndexedPassage] = []
+
+    def upsert_passages(self, passages: Sequence[IndexedPassage]) -> int:
+        self._upserted.extend(passages)
+        return len(passages)
+
+    def search_hybrid(
+        self,
+        corpus_namespace: str,
+        query_text: str,
+        *,
+        query_embedding: EmbeddingVectorTuple = (),
+        top_k: int = 10,
+        lexical_weight: float = 0.5,
+    ) -> tuple[HybridSearchHit, ...]:
+        _ = (corpus_namespace, query_text, query_embedding, top_k, lexical_weight)
+        if not self._upserted:
+            return ()
+        stale_prov = ProvenanceSpan(
+            artifact_uri=f"cas://sha256/{'e' * 64}",
+            artifact_sha256="e" * 64,
+            start_byte=0,
+            end_byte=12,
+        )
+        colliding = IndexedPassage(
+            passage_id=self._upserted[0].passage_id,
+            corpus_namespace=self._upserted[0].corpus_namespace,
+            text="stale collision",
+            provenance=stale_prov,
+        )
+        return (
+            HybridSearchHit(
+                passage=colliding,
+                lexical_score=1.0,
+                vector_score=0.0,
+                fused_score=1.0,
+            ),
+        )
+
+
+async def test_synthesis_lexical_backfill_when_hybrid_index_returns_stale_hits(
+    tmp_path: Path,
+) -> None:
+    """Lexical fallback ranks current-run passages if search_hybrid yields only stale hits."""
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "stale_lake"))
+    stale_index = _StaleWindowHybridIndex()
+    doc_text = ("Header boilerplate.\n\n" * 240) + "Deep lexical match BACKFILL_DEEP_TOKEN."
+    cli = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=doc_text))
+    )
+
+    async def _search_fn(_q: SearchQuery) -> tuple[SearchResultItem, ...]:
+        return (SearchResultItem(url="https://docs.example.org/deep", title="D", snippet="d"),)
+
+    adapter = HybridWebSearchAdapter(search_backend=_search_fn, http_client=cli)
+    raw = doc_text.strip().encode("utf-8")
+    sha = compute_sha256_hex(raw)
+
+    def _synth_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        assert "BACKFILL_DEEP_TOKEN" in prompt_txt
+        assert ("e" * 64) not in prompt_txt
+        return _make_structured_output_call(
+            info,
+            {
+                "claims": [
+                    {
+                        "claim_id": "CLM-LEX-BF",
+                        "statement": "Lexical backfill ranked deep chunk.",
+                        "provenance_spans": [
+                            {
+                                "artifact_uri": f"cas://sha256/{sha}",
+                                "artifact_sha256": sha,
+                                "start_byte": len(raw) - 24,
+                                "end_byte": len(raw),
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    rev_model = FunctionModel(
+        lambda _m, info: _make_structured_output_call(
+            info,
+            {"outcome": "supported", "rationale": "ok"},
+        )
+    )
+    async with cli:
+        dossier = await run_epistemic_research(
+            ResearchRunConfig(
+                dossier_id="DOS-STALE-IX",
+                query="BACKFILL_DEEP_TOKEN",
+                synthesizer_model="google:gemini-3.8-flash",
+                falsifier_model="anthropic:claude-sonnet-4-6",
+                max_sources=1,
+            ),
+            search_provider=adapter,
+            artifact_lake=lake,
+            hybrid_index=stale_index,
+            synthesizer_runtime_model=FunctionModel(_synth_fn),
+            falsifier_runtime_model=rev_model,
+        )
+    assert dossier.claims[0].claim_id == "CLM-LEX-BF"
