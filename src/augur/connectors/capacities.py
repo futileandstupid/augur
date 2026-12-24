@@ -1,36 +1,16 @@
 """Capacities REST API 2.0 Dual-Plane Connector (Plane A Alloy ingest + Plane B Monty/MCP tools)."""
 
-import asyncio
 import contextlib
-import re
 import time
-import urllib.parse
-from collections.abc import Mapping, Sequence
-from enum import StrEnum
-from typing import Annotated, ClassVar, Final, Literal
+from typing import Final, Literal, TypedDict, Unpack
 
 import httpx
-from alloy.domain import (
-    AlloyFieldMeta,
-    CoreRecord,
-    UtcIsoTimestampStr,
-    ValidatedCoreEnvelope,
-    compile_dataset_contract,
-    encode_jcs_arbitrary,
-    frame_raw_wire,
-    ingest_wire_with_model,
-)
-from bedrock.domain import (
-    CasConflictError,
-    CredentialVaultUriRef,
-    OperationalStatePort,
-    compute_sha256_hex,
-)
+from alloy.domain import UtcIsoTimestampStr, ValidatedCoreEnvelope
+from bedrock.domain import CasConflictError, CredentialVaultUriRef, OperationalStatePort
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
     BoundedText,
     IdentifierStr,
-    InstanceGuard,
     LoopBudget,
     NonNegativeInt,
     PositiveInt,
@@ -42,8 +22,39 @@ from jezz.secrets import (
     SecretProviderPort,
     build_default_secret_registry,
 )
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel
 
+from augur.connectors._capacities_wire import (
+    DEFAULT_CAPACITIES_API_VERSION,
+    DEFAULT_INGEST_RANGE_FROM,
+    DEFAULT_INGEST_TIMESTAMP,
+    INGEST_WATERMARK_NAMESPACE,
+    PUBLISH_STATE_NAMESPACE,
+    BoundedSearchLimit,
+    CapacitiesConfigExtras,
+    CapacitiesDraftMode,
+    CapacitiesEndpointSpec,
+    CapacitiesJsonMap,
+    CapacitiesJsonValue,
+    CapacitiesObjectRecord,
+    CapacitiesWireCtx,
+    DossierWireJson,
+    GuardedAsyncHttpClient,
+    GuardedStateStore,
+    ObjectIdBatch,
+    build_draft_endpoint_and_payload,
+    derive_publish_correlation_key,
+    dispatch_capacities_json,
+    ensure_patch_frontmatter_markdown,
+    extract_dict_items,
+    extract_non_empty_str,
+    extract_object_revision,
+    is_valid_object_id_segment,
+    normalize_raw_object_to_envelope,
+    read_ingest_range_from,
+    validate_and_quote_object_id,
+    verify_space_response,
+)
 from augur.domain import (
     BoundConnectorCapability,
     BoundedHttpTimeoutSec,
@@ -55,51 +66,7 @@ from augur.domain import (
     clamp_http_timeout_sec,
 )
 
-type _JsonScalar = str | int | float | bool | None
-type CapacitiesJsonValue = _JsonScalar | list[CapacitiesJsonValue] | dict[str, CapacitiesJsonValue]
-type CapacitiesJsonMap = dict[str, CapacitiesJsonValue]
-type GuardedStateStore = Annotated[OperationalStatePort, InstanceGuard(OperationalStatePort)]
-type GuardedAsyncHttpClient = Annotated[httpx.AsyncClient, InstanceGuard(httpx.AsyncClient)]
-type BoundedSearchLimit = Annotated[int, Field(ge=1, le=100)]
-type ObjectIdBatch = Annotated[Sequence[IdentifierStr], Field(min_length=1, max_length=25)]
-type DossierWireJson = Annotated[str, Field(min_length=2, max_length=262_144)]
-
-_JSON_MAP_ADAPTER: Final[TypeAdapter[CapacitiesJsonMap]] = TypeAdapter(CapacitiesJsonMap)
-_PUBLISH_STATE_NAMESPACE: Final[str] = "capacities_v2_draft_watermarks"
-_SECRET_AUDIT_REASON: Final[str] = "augur Capacities REST API 2.0 host bearer resolution"
-_DEFAULT_INGEST_TIMESTAMP: Final[str] = "2026-12-15T00:00:00.000Z"
-_SLUG_CLEAN_RE: Final[re.Pattern[str]] = re.compile(r"[^A-Za-z0-9_-]+")
 _CAS_CLAIM_MAX_ATTEMPTS: Final[int] = 4
-
-
-class CapacitiesDraftMode(StrEnum):
-    """Non-destructive Capacities v2 draft publication target mode (INV-007)."""
-
-    MARKDOWN_OBJECT = "markdown_object"
-    DAILY_NOTE_APPEND = "daily_note_append"
-
-
-class CapacitiesObjectRecord(CoreRecord):
-    """Canonical Alloy CoreRecord for normalized Capacities REST API 2.0 objects."""
-
-    __event_source__: ClassVar[str] = "capacities_v2"
-    __event_discriminator__: ClassVar[str] = "object_snapshot"
-    __schema_version__: ClassVar[str] = "1-0-0"
-
-    space_id: Annotated[
-        IdentifierStr,
-        AlloyFieldMeta(correlation_namespace="capacities_space"),
-    ]
-    object_id: Annotated[
-        IdentifierStr,
-        AlloyFieldMeta(correlation_namespace="capacities_object"),
-    ]
-    structure_type: IdentifierStr
-    title: ShortText
-    markdown_excerpt: BoundedText = ""
-
-
-_CAPACITIES_CONTRACT: Final = compile_dataset_contract(CapacitiesObjectRecord)
 
 
 class CapacitiesConnectorConfig(BaseModel):
@@ -112,8 +79,11 @@ class CapacitiesConnectorConfig(BaseModel):
     credential_ref: CredentialVaultUriRef
     base_url: HttpUrlStr = "https://api.capacities.io"
     timeout_sec: BoundedHttpTimeoutSec = 15
+    api_version: ShortText = DEFAULT_CAPACITIES_API_VERSION
+    default_structure_id: IdentifierStr | None = None
+    default_range_from: UtcIsoTimestampStr = DEFAULT_INGEST_RANGE_FROM
     default_search_term: ShortText = "*"
-    default_ingest_timestamp: UtcIsoTimestampStr = _DEFAULT_INGEST_TIMESTAMP
+    default_ingest_timestamp: UtcIsoTimestampStr = DEFAULT_INGEST_TIMESTAMP
 
     @classmethod
     @jezz_callable
@@ -124,18 +94,30 @@ class CapacitiesConnectorConfig(BaseModel):
         credential_ref: CredentialVaultUriRef,
         base_url: HttpUrlStr = "https://api.capacities.io",
         timeout_sec: NonNegativeInt = 15,
-        connector_id: IdentifierStr = "capacities",
-        default_search_term: ShortText = "*",
+        **extras: Unpack[CapacitiesConfigExtras],
     ) -> CapacitiesConnectorConfig:
-        """Clamp raw HTTP timeout requests into [1, 30] seconds (INV-006)."""
+        """Clamp raw HTTP timeout requests into [1, 30] seconds (INV-006, INV-024)."""
         return cls(
-            connector_id=connector_id,
+            connector_id=extras.get("connector_id", "capacities"),
             space_id=space_id,
             credential_ref=credential_ref,
             base_url=base_url,
             timeout_sec=clamp_http_timeout_sec(timeout_sec),
-            default_search_term=default_search_term,
+            api_version=extras.get("api_version", DEFAULT_CAPACITIES_API_VERSION),
+            default_structure_id=extras.get("default_structure_id"),
+            default_range_from=extras.get("default_range_from", DEFAULT_INGEST_RANGE_FROM),
+            default_search_term=extras.get("default_search_term", "*"),
         )
+
+
+class CapacitiesPublishOptions(TypedDict, total=False):
+    """Optional publication arguments accepted by ``publish_dossier_to_capacities``."""
+
+    secret_provider: GuardedSecretProvider | None
+    target_mode: CapacitiesDraftMode
+    structure_id: IdentifierStr | None
+    target_date: ShortText | None
+    http_client: GuardedAsyncHttpClient | None
 
 
 class _PersistedDraftWatermark(BaseModel):
@@ -162,197 +144,20 @@ class CapacitiesDraftPublishReceipt(BaseModel):
     cas_version: PositiveInt
 
 
-def _is_valid_object_id_segment(raw_id: str) -> bool:
-    if not raw_id or raw_id != raw_id.strip():
-        return False
-    if raw_id in {".", ".."} or "/" in raw_id or "\\" in raw_id:
-        return False
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_id):
-        return False
-    unquoted = urllib.parse.unquote(raw_id)
-    if unquoted in {".", ".."} or "/" in unquoted or "\\" in unquoted:
-        return False
-    return not any(ord(ch) < 32 or ord(ch) == 127 for ch in unquoted)
-
-
-def _validate_and_quote_object_id(raw_id: str) -> str:
-    if not _is_valid_object_id_segment(raw_id):
-        msg = f"Invalid Capacities object_id '{raw_id}': expected single non-dot URL path segment."
-        raise ValueError(msg)
-    return urllib.parse.quote(raw_id, safe="")
-
-
-def _validate_base_origin(base_url: str, *, allow_insecure_client: bool) -> httpx.URL:
-    base = httpx.URL(base_url.strip())
-    allowed_schemes = {"https", "http"} if allow_insecure_client else {"https"}
-    if base.scheme not in allowed_schemes or not base.host:
-        msg = (
-            "CapacitiesConnector requires an https:// base_url (unless an explicit "
-            f"http_client is injected), got '{base_url}'."
-        )
-        raise ValueError(msg)
-    if base.username or base.password:
-        msg = "CapacitiesConnector base_url forbids embedded userinfo credentials."
-        raise ValueError(msg)
-    return base
-
-
-def _build_endpoint_url(
-    base_url: str,
-    endpoint_path: str,
-    query_params: Mapping[str, str] | None = None,
-    *,
-    allow_insecure_client: bool = False,
-) -> httpx.URL:
-    base = _validate_base_origin(base_url, allow_insecure_client=allow_insecure_client)
-    if (
-        not endpoint_path.startswith("/")
-        or endpoint_path.startswith("//")
-        or "\\" in endpoint_path
-        or "?" in endpoint_path
-        or "#" in endpoint_path
-    ):
-        msg = f"Invalid Capacities endpoint path '{endpoint_path}'."
-        raise ValueError(msg)
-    segments = [seg for seg in endpoint_path.split("/") if seg]
-    if any(seg in {".", ".."} for seg in segments):
-        msg = f"Dot-segment path traversal prohibited in endpoint path '{endpoint_path}'."
-        raise ValueError(msg)
-    joined = f"{str(base).rstrip('/')}/{endpoint_path.lstrip('/')}"
-    url = httpx.URL(joined)
-    merged = url.copy_merge_params(query_params) if query_params else url
-    if (merged.scheme, merged.host, merged.port) != (base.scheme, base.host, base.port):
-        msg = f"Endpoint URL '{merged}' escaped configured Capacities origin '{base}'."
-        raise ValueError(msg)
-    return merged
-
-
-def _build_bearer_headers(
-    config: CapacitiesConnectorConfig,
-    secret_provider: SecretProviderPort,
-) -> dict[str, str]:
-    resolved_cred = secret_provider.resolve_uri(
-        config.credential_ref.uri,
-        reason=_SECRET_AUDIT_REASON,
-    )
-    return {
-        "Authorization": f"Bearer {resolved_cred.get_secret_value()}",
-        "Accept": "application/json",
-    }
-
-
-async def _send_request_with_client(
-    client: httpx.AsyncClient,
-    method: Literal["GET", "POST", "PATCH"],
-    target_url: httpx.URL,
-    headers: Mapping[str, str],
-    timeout_sec: int,
-    json_body: CapacitiesJsonMap | None,
-) -> CapacitiesJsonMap:
-    req = client.build_request(
-        method,
-        target_url,
-        headers=headers,
-        json=json_body,
-        timeout=float(timeout_sec),
-    )
-    async with asyncio.timeout(float(timeout_sec)):
-        resp = await client.send(req)
-    resp.raise_for_status()
-    if not resp.content:
-        return {}
-    return _JSON_MAP_ADAPTER.validate_json(resp.content)
-
-
-async def _dispatch_capacities_json(
+def _build_wire_ctx(
     config: CapacitiesConnectorConfig,
     secret_provider: SecretProviderPort,
     http_client: httpx.AsyncClient | None,
-    method: Literal["GET", "POST", "PATCH"],
-    target_url: httpx.URL,
-    *,
-    json_body: CapacitiesJsonMap | None = None,
-) -> CapacitiesJsonMap:
-    headers = _build_bearer_headers(config, secret_provider)
-    clamped_timeout = clamp_http_timeout_sec(config.timeout_sec)
-    if http_client is not None:
-        return await _send_request_with_client(
-            http_client,
-            method,
-            target_url,
-            headers,
-            clamped_timeout,
-            json_body,
-        )
-    async with httpx.AsyncClient(timeout=float(clamped_timeout)) as owned_client:
-        return await _send_request_with_client(
-            owned_client,
-            method,
-            target_url,
-            headers,
-            clamped_timeout,
-            json_body,
-        )
-
-
-def _derive_publish_correlation_key(
-    space_id: str,
-    dossier_id: str,
-    target_mode: CapacitiesDraftMode,
-) -> IdentifierStr:
-    raw = f"{space_id}:{dossier_id}:{target_mode.value}".encode()
-    digest_prefix = compute_sha256_hex(raw)[:20]
-    safe_dossier = _SLUG_CLEAN_RE.sub("_", dossier_id).strip("_")[:48] or "dossier"
-    return f"cap_draft_{safe_dossier}_{target_mode.value}_{digest_prefix}"
-
-
-def _render_dossier_draft_markdown(dossier: EpistemicDossier) -> str:
-    verdict_by_claim = {v.claim_id: v for v in dossier.verdicts}
-    lines = [
-        f"# [Augur Draft] {dossier.query}",
-        "",
-        "Tags: #augur-draft #automated-research",
-        f"- Dossier ID: `{dossier.dossier_id}`",
-        f"- Synthesizer: `{dossier.synthesizer_model}`",
-        f"- Falsifier: `{dossier.falsifier_model}`",
-        "",
-        "## Synthesized Claims",
-    ]
-    for claim in dossier.claims:
-        verdict = verdict_by_claim[claim.claim_id]
-        span_refs = ", ".join(
-            f"{s.artifact_uri}[{s.start_byte}:{s.end_byte}]" for s in claim.provenance_spans
-        )
-        lines.append(
-            f"- **{claim.claim_id}** ({verdict.outcome.value}, conf={claim.confidence:.2f}): "
-            f"{claim.statement} — Sources: `{span_refs}`"
-        )
-    return "\n".join(lines)[:60_000]
-
-
-def _endpoint_and_payload_for_draft(
-    space_id: str,
-    dossier: EpistemicDossier,
-    target_mode: CapacitiesDraftMode,
-) -> tuple[str, CapacitiesJsonMap]:
-    md_text = _render_dossier_draft_markdown(dossier)
-    if target_mode == CapacitiesDraftMode.DAILY_NOTE_APPEND:
-        return (
-            "/blocks/daily-note/append",
-            {
-                "spaceId": space_id,
-                "mdText": md_text,
-                "noTimeStamp": False,
-            },
-        )
-    return (
-        "/object/markdown",
-        {
-            "spaceId": space_id,
-            "title": f"[Augur Draft] {dossier.query[:96]}",
-            "mdText": md_text,
-            "tags": ["augur-draft"],
-        },
+) -> CapacitiesWireCtx:
+    return CapacitiesWireCtx(
+        endpoint=CapacitiesEndpointSpec(
+            base_url=config.base_url,
+            timeout_sec=config.timeout_sec,
+            api_version=config.api_version,
+            credential_ref=config.credential_ref,
+        ),
+        secret_provider=secret_provider,
+        http_client=http_client,
     )
 
 
@@ -405,7 +210,7 @@ def _try_single_cas_claim(
     in_flight_bytes: bytes,
     now_ms: int,
 ) -> tuple[int | None, CapacitiesDraftPublishReceipt | None]:
-    existing = state_store.get_state(_PUBLISH_STATE_NAMESPACE, correlation_key)
+    existing = state_store.get_state(PUBLISH_STATE_NAMESPACE, correlation_key)
     expected_version = 0
     if existing is not None:
         dedup = _inspect_persisted_watermark(
@@ -418,7 +223,7 @@ def _try_single_cas_claim(
             return None, dedup
         expected_version = existing.version
     claimed = state_store.put_state_cas(
-        _PUBLISH_STATE_NAMESPACE,
+        PUBLISH_STATE_NAMESPACE,
         correlation_key,
         in_flight_bytes,
         expected_version=expected_version,
@@ -432,7 +237,7 @@ def _resolve_cas_conflict_dedup(
     correlation_key: str,
     space_id: str,
 ) -> CapacitiesDraftPublishReceipt | None:
-    winner = state_store.get_state(_PUBLISH_STATE_NAMESPACE, correlation_key)
+    winner = state_store.get_state(PUBLISH_STATE_NAMESPACE, correlation_key)
     if winner is None:
         return None
     return _inspect_persisted_watermark(
@@ -500,23 +305,12 @@ def _mark_watermark_failed(
     )
     with contextlib.suppress(CasConflictError):
         state_store.put_state_cas(
-            _PUBLISH_STATE_NAMESPACE,
+            PUBLISH_STATE_NAMESPACE,
             correlation_key,
             failed_bytes,
             expected_version=claimed_ver,
             updated_at_epoch_ms=now_ms,
         )
-
-
-def _extract_non_empty_str(
-    mapping: Mapping[str, CapacitiesJsonValue],
-    key: str,
-) -> str | None:
-    val = mapping.get(key)
-    if not isinstance(val, str):
-        return None
-    stripped = val.strip()
-    return stripped if stripped else None
 
 
 @jezz_callable
@@ -525,20 +319,30 @@ async def publish_dossier_to_capacities(
     config: CapacitiesConnectorConfig,
     *,
     state_store: GuardedStateStore,
-    secret_provider: GuardedSecretProvider | None = None,
-    target_mode: CapacitiesDraftMode = CapacitiesDraftMode.MARKDOWN_OBJECT,
-    http_client: GuardedAsyncHttpClient | None = None,
+    **options: Unpack[CapacitiesPublishOptions],
 ) -> CapacitiesDraftPublishReceipt:
     """Publish ``dossier`` as an automated Capacities draft with optimistic-CAS deduplication."""
+    secret_provider = options.get("secret_provider")
+    target_mode = options.get("target_mode", CapacitiesDraftMode.DAILY_NOTE_APPEND)
+    raw_structure = options.get("structure_id")
+    resolved_structure = raw_structure if raw_structure is not None else config.default_structure_id
+    target_date = options.get("target_date")
+    http_client = options.get("http_client")
+
     active_secrets: SecretProviderPort = (
         secret_provider if secret_provider is not None else build_default_secret_registry()
     )
-    correlation_key = _derive_publish_correlation_key(
+    endpoint, payload = build_draft_endpoint_and_payload(
+        dossier,
+        target_mode,
+        structure_id=resolved_structure,
+        target_date=target_date,
+    )
+    correlation_key = derive_publish_correlation_key(
         config.space_id,
         dossier.dossier_id,
         target_mode,
     )
-    endpoint, payload = _endpoint_and_payload_for_draft(config.space_id, dossier, target_mode)
     now_ms = max(0, int(time.time() * 1000))
 
     claimed_ver, existing_receipt = _claim_or_deduplicate_watermark(
@@ -552,21 +356,16 @@ async def publish_dossier_to_capacities(
         assert existing_receipt is not None
         return existing_receipt
 
+    ctx = _build_wire_ctx(config, active_secrets, http_client)
     try:
-        target_url = _build_endpoint_url(
-            config.base_url,
-            endpoint,
-            allow_insecure_client=(http_client is not None),
-        )
-        resp_map = await _dispatch_capacities_json(
-            config,
-            active_secrets,
-            http_client,
+        resp_map = await dispatch_capacities_json(
+            ctx,
             "POST",
-            target_url,
+            endpoint,
             json_body=payload,
+            idempotency_key=correlation_key,
         )
-        raw_id = _extract_non_empty_str(resp_map, "id")
+        raw_id = extract_non_empty_str(resp_map, "id")
         remote_id = raw_id if raw_id is not None else f"draft-{dossier.dossier_id}"
         published_wm = _PersistedDraftWatermark(
             status="published",
@@ -578,7 +377,7 @@ async def publish_dossier_to_capacities(
         raise
 
     sealed = state_store.put_state_cas(
-        _PUBLISH_STATE_NAMESPACE,
+        PUBLISH_STATE_NAMESPACE,
         correlation_key,
         published_wm.model_dump_json().encode("utf-8"),
         expected_version=claimed_ver,
@@ -593,82 +392,33 @@ async def publish_dossier_to_capacities(
     )
 
 
-def _extract_dict_items(raw_list: CapacitiesJsonValue) -> list[CapacitiesJsonMap]:
-    if not isinstance(raw_list, list):
-        return []
-    return [item for item in raw_list if isinstance(item, dict)]
-
-
-def _normalize_raw_object_to_envelope(
-    raw_obj: CapacitiesJsonMap,
-    fallback_space_id: str,
-    default_ts: str,
-) -> ValidatedCoreEnvelope | None:
-    obj_id = _extract_non_empty_str(raw_obj, "id")
-    title = _extract_non_empty_str(raw_obj, "title")
-    if obj_id is None or title is None or not _is_valid_object_id_segment(obj_id):
-        return None
-    space_id = _extract_non_empty_str(raw_obj, "spaceId") or fallback_space_id
-    structure_type = (
-        _extract_non_empty_str(raw_obj, "structureId")
-        or _extract_non_empty_str(raw_obj, "type")
-        or "object"
-    )
-    excerpt = (
-        _extract_non_empty_str(raw_obj, "markdown")
-        or _extract_non_empty_str(raw_obj, "snippet")
-        or ""
-    )[:32_000]
-    raw_ts = (
-        _extract_non_empty_str(raw_obj, "lastUpdated")
-        or _extract_non_empty_str(raw_obj, "updatedAt")
-        or default_ts
-    )
-    wire_payload = encode_jcs_arbitrary(
-        {
-            "space_id": space_id,
-            "object_id": obj_id,
-            "structure_type": structure_type,
-            "title": title,
-            "markdown_excerpt": excerpt,
-            "source_event_at": raw_ts,
-        }
-    )
-    frame = frame_raw_wire(
-        event_source=CapacitiesObjectRecord.__event_source__,
-        event_discriminator=CapacitiesObjectRecord.__event_discriminator__,
-        raw_payload=wire_payload,
-        ingested_at=default_ts,
-    )
-    disposition = ingest_wire_with_model(
-        frame,
-        CapacitiesObjectRecord,
-        default_ts,
-        contract=_CAPACITIES_CONTRACT,
-    )
-    return disposition if isinstance(disposition, ValidatedCoreEnvelope) else None
-
-
 def _build_capacities_specs(connector_id: str) -> tuple[ConnectorCapabilitySpec, ...]:
     return (
         ConnectorCapabilitySpec(
             connector_id=connector_id,
             name="capacities_list_spaces",
-            description="List accessible Capacities spaces via GET /spaces.",
+            description="Inspect configured Capacities space metadata via GET /space.",
+            posture=MutationPosture.READ_ONLY,
+            posture_rank=0,
+        ),
+        ConnectorCapabilitySpec(
+            connector_id=connector_id,
+            name="capacities_list_structures",
+            description="List visible structures and collections via GET /space/structures.",
             posture=MutationPosture.READ_ONLY,
             posture_rank=0,
         ),
         ConnectorCapabilitySpec(
             connector_id=connector_id,
             name="capacities_search_objects",
-            description="Search Capacities objects in the configured space via POST /search.",
+            description="Search Capacities objects in the space via POST /objects/search.",
             posture=MutationPosture.READ_ONLY,
             posture_rank=0,
         ),
         ConnectorCapabilitySpec(
             connector_id=connector_id,
             name="capacities_read_objects",
-            description="Fetch Capacities object details by ID batch via GET /objects.",
+            description="Fetch Capacities object Markdown/metadata via GET /object/markdown.",
             posture=MutationPosture.READ_ONLY,
             posture_rank=0,
         ),
@@ -682,12 +432,130 @@ def _build_capacities_specs(connector_id: str) -> tuple[ConnectorCapabilitySpec,
         ConnectorCapabilitySpec(
             connector_id=connector_id,
             name="capacities_patch_object",
-            description="Patch an existing Capacities object (requires GATED_WRITE approval).",
+            description="Patch object frontmatter via PATCH /object/markdown with revision guard.",
             posture=MutationPosture.GATED_WRITE,
             posture_rank=2,
             idempotent=False,
         ),
     )
+
+
+async def _fetch_verified_space(
+    ctx: CapacitiesWireCtx,
+    expected_space_id: IdentifierStr,
+) -> CapacitiesJsonMap:
+    space_map = await dispatch_capacities_json(ctx, "GET", "/space")
+    verify_space_response(space_map, expected_space_id)
+    return space_map
+
+
+async def _read_objects_bounded(
+    ctx: CapacitiesWireCtx,
+    object_ids: ObjectIdBatch,
+    *,
+    include_metadata: bool = False,
+) -> CapacitiesJsonMap:
+    budget = LoopBudget(max_steps=len(object_ids))
+    items: list[CapacitiesJsonValue] = []
+    for raw_id in object_ids:
+        budget.tick()
+        _ = validate_and_quote_object_id(raw_id)
+        md_map = await dispatch_capacities_json(
+            ctx,
+            "GET",
+            "/object/markdown",
+            query_params={"id": raw_id},
+        )
+        entry: CapacitiesJsonMap = dict(md_map)
+        if include_metadata:
+            meta_map = await dispatch_capacities_json(
+                ctx,
+                "GET",
+                "/object",
+                query_params={"id": raw_id},
+            )
+            entry["metadata"] = meta_map
+            rev = extract_object_revision(meta_map)
+            if rev is not None:
+                entry["revision"] = rev
+        items.append(entry)
+    return {"objects": items}
+
+
+async def _patch_object_with_revision_guard(
+    ctx: CapacitiesWireCtx,
+    object_id: IdentifierStr,
+    markdown_body: BoundedText,
+    expected_revision: IdentifierStr,
+) -> CapacitiesJsonMap:
+    expected_clean = expected_revision.strip()
+    if not expected_clean:
+        msg = "capacities_patch_object requires a non-empty expected_revision (INV-025)."
+        raise ValueError(msg)
+    _ = validate_and_quote_object_id(object_id)
+    current_obj = await dispatch_capacities_json(
+        ctx,
+        "GET",
+        "/object",
+        query_params={"id": object_id},
+    )
+    observed_rev = extract_object_revision(current_obj)
+    if observed_rev is None or observed_rev != expected_clean:
+        msg = (
+            f"Optimistic revision check failed for '{object_id}': "
+            f"expected revision '{expected_clean}', observed '{observed_rev}' (INV-025)."
+        )
+        raise CasConflictError(msg)
+    patch_body: CapacitiesJsonMap = {
+        "id": object_id,
+        "markdown": ensure_patch_frontmatter_markdown(markdown_body),
+    }
+    return await dispatch_capacities_json(
+        ctx,
+        "PATCH",
+        "/object/markdown",
+        json_body=patch_body,
+    )
+
+
+async def _hydrate_ingest_candidates(
+    ctx: CapacitiesWireCtx,
+    config: CapacitiesConnectorConfig,
+    hits: list[CapacitiesJsonMap],
+    limit: int,
+) -> tuple[ValidatedCoreEnvelope, ...]:
+    valid_hits = [
+        h
+        for h in hits
+        if (cid := extract_non_empty_str(h, "id")) is not None and is_valid_object_id_segment(cid)
+    ][:limit]
+    if not valid_hits:
+        return ()
+    budget = LoopBudget(max_steps=len(valid_hits))
+    envelopes: list[ValidatedCoreEnvelope] = []
+    for summary in valid_hits:
+        budget.tick()
+        obj_id = extract_non_empty_str(summary, "id")
+        if obj_id is None:
+            continue
+        md_map = await dispatch_capacities_json(
+            ctx,
+            "GET",
+            "/object/markdown",
+            query_params={"id": obj_id},
+        )
+        merged: CapacitiesJsonMap = dict(summary)
+        merged["markdown"] = md_map.get("markdown")
+        if merged.get("structureId") is None:
+            merged["structureId"] = md_map.get("structureId")
+        env = normalize_raw_object_to_envelope(
+            merged,
+            config.space_id,
+            config.default_ingest_timestamp,
+        )
+        if env is not None:
+            envelopes.append(env)
+    return tuple(envelopes)
 
 
 class CapacitiesConnector:
@@ -719,99 +587,82 @@ class CapacitiesConnector:
         """Return Plane B capability descriptors across READ_ONLY, DRAFT_ONLY, and GATED_WRITE."""
         return _build_capacities_specs(self._config.connector_id)
 
+    def _wire_ctx(self) -> CapacitiesWireCtx:
+        return _build_wire_ctx(self._config, self._secret_provider, self._http_client)
+
     @jezz_callable
     def bind_capabilities(self) -> tuple[BoundConnectorCapability, ...]:
-        """Bind Plane B callables encapsulating host-only vault resolution (INV-004, INV-006)."""
+        """Bind Plane B callables encapsulating host-only vault resolution (INV-004, INV-024)."""
+        ctx = self._wire_ctx()
         cfg = self._config
-        secrets = self._secret_provider
         store = self._state_store
-        client = self._http_client
-        allow_insecure = client is not None
         specs = {s.name: s for s in self.capability_specs()}
 
         async def capacities_list_spaces() -> CapacitiesJsonMap:
-            return await _dispatch_capacities_json(
-                cfg,
-                secrets,
-                client,
-                "GET",
-                _build_endpoint_url(cfg.base_url, "/spaces", allow_insecure_client=allow_insecure),
-            )
+            return await _fetch_verified_space(ctx, cfg.space_id)
+
+        async def capacities_list_structures() -> CapacitiesJsonMap:
+            return await dispatch_capacities_json(ctx, "GET", "/space/structures")
 
         async def capacities_search_objects(
             query: ShortText,
             limit: BoundedSearchLimit = 10,
+            structure_id: IdentifierStr | None = None,
         ) -> CapacitiesJsonMap:
             body: CapacitiesJsonMap = {
-                "spaceId": cfg.space_id,
-                "searchTerm": query,
-                "limit": limit,
+                "query": query,
+                "limit": min(limit, 50),
             }
-            return await _dispatch_capacities_json(
-                cfg,
-                secrets,
-                client,
-                "POST",
-                _build_endpoint_url(cfg.base_url, "/search", allow_insecure_client=allow_insecure),
-                json_body=body,
-            )
+            if structure_id is not None and structure_id.strip():
+                body["structureIds"] = [structure_id.strip()]
+            return await dispatch_capacities_json(ctx, "POST", "/objects/search", json_body=body)
 
-        async def capacities_read_objects(object_ids: ObjectIdBatch) -> CapacitiesJsonMap:
-            encoded_ids = [_validate_and_quote_object_id(oid) for oid in object_ids]
-            params = {"spaceId": cfg.space_id, "ids": ",".join(encoded_ids)}
-            return await _dispatch_capacities_json(
-                cfg,
-                secrets,
-                client,
-                "GET",
-                _build_endpoint_url(
-                    cfg.base_url,
-                    "/objects",
-                    params,
-                    allow_insecure_client=allow_insecure,
-                ),
-            )
+        async def capacities_read_objects(
+            object_ids: ObjectIdBatch,
+            *,
+            include_metadata: bool = False,
+        ) -> CapacitiesJsonMap:
+            return await _read_objects_bounded(ctx, object_ids, include_metadata=include_metadata)
 
         async def capacities_publish_draft(
             dossier_json: DossierWireJson,
-            target_mode: CapacitiesDraftMode = CapacitiesDraftMode.MARKDOWN_OBJECT,
+            target_mode: CapacitiesDraftMode = CapacitiesDraftMode.DAILY_NOTE_APPEND,
+            structure_id: IdentifierStr | None = None,
+            target_date: ShortText | None = None,
         ) -> CapacitiesDraftPublishReceipt:
             parsed_dossier = EpistemicDossier.model_validate_json(dossier_json)
             return await publish_dossier_to_capacities(
                 parsed_dossier,
                 cfg,
                 state_store=store,
-                secret_provider=secrets,
+                secret_provider=ctx.secret_provider,
                 target_mode=target_mode,
-                http_client=client,
+                structure_id=structure_id,
+                target_date=target_date,
+                http_client=ctx.http_client,
             )
 
         async def capacities_patch_object(
             object_id: IdentifierStr,
             markdown_body: BoundedText,
+            *,
+            expected_revision: IdentifierStr,
         ) -> CapacitiesJsonMap:
-            encoded_id = _validate_and_quote_object_id(object_id)
-            patch_body: CapacitiesJsonMap = {
-                "spaceId": cfg.space_id,
-                "mdText": markdown_body,
-            }
-            return await _dispatch_capacities_json(
-                cfg,
-                secrets,
-                client,
-                "PATCH",
-                _build_endpoint_url(
-                    cfg.base_url,
-                    f"/objects/{encoded_id}",
-                    allow_insecure_client=allow_insecure,
-                ),
-                json_body=patch_body,
+            return await _patch_object_with_revision_guard(
+                ctx,
+                object_id,
+                markdown_body,
+                expected_revision,
             )
 
         return (
             BoundConnectorCapability(
                 spec=specs["capacities_list_spaces"],
                 handler=capacities_list_spaces,
+            ),
+            BoundConnectorCapability(
+                spec=specs["capacities_list_structures"],
+                handler=capacities_list_structures,
             ),
             BoundConnectorCapability(
                 spec=specs["capacities_search_objects"],
@@ -837,60 +688,42 @@ class CapacitiesConnector:
         *,
         limit: BoundedIngestBatchLimit = 50,
     ) -> tuple[ValidatedCoreEnvelope, ...]:
-        """Execute Plane A ingestion (GET /spaces, POST /search, GET /objects) into Alloy Core."""
-        cfg = self._config
-        allow_insecure = self._http_client is not None
-        _ = await _dispatch_capacities_json(
-            cfg,
-            self._secret_provider,
-            self._http_client,
+        """Execute Plane A ingestion (GET /space, GET /objects/time, GET /object/markdown)."""
+        ctx = self._wire_ctx()
+        _ = await _fetch_verified_space(ctx, self._config.space_id)
+        range_from = read_ingest_range_from(
+            self._state_store,
+            self._config.space_id,
+            self._config.default_range_from,
+        )
+        time_params = {
+            "mode": "lastUpdated",
+            "range[from]": range_from,
+            "pageSize": str(min(limit, 100)),
+        }
+        time_map = await dispatch_capacities_json(
+            ctx,
             "GET",
-            _build_endpoint_url(cfg.base_url, "/spaces", allow_insecure_client=allow_insecure),
+            "/objects/time",
+            query_params=time_params,
         )
-        search_map = await _dispatch_capacities_json(
-            cfg,
-            self._secret_provider,
-            self._http_client,
-            "POST",
-            _build_endpoint_url(cfg.base_url, "/search", allow_insecure_client=allow_insecure),
-            json_body={
-                "spaceId": cfg.space_id,
-                "searchTerm": cfg.default_search_term,
-                "limit": limit,
-            },
-        )
-        hits = _extract_dict_items(search_map.get("results"))
-        candidate_ids = [
-            cid
-            for h in hits
-            if (cid := _extract_non_empty_str(h, "id")) is not None
-            and _is_valid_object_id_segment(cid)
-        ][:limit]
-        if not candidate_ids:
-            return ()
+        hits = extract_dict_items(time_map.get("results"))
+        return await _hydrate_ingest_candidates(ctx, self._config, hits, limit)
 
-        encoded_ids = [_validate_and_quote_object_id(cid) for cid in candidate_ids[:25]]
-        params = {"spaceId": cfg.space_id, "ids": ",".join(encoded_ids)}
-        objects_map = await _dispatch_capacities_json(
-            cfg,
-            self._secret_provider,
-            self._http_client,
-            "GET",
-            _build_endpoint_url(
-                cfg.base_url,
-                "/objects",
-                params,
-                allow_insecure_client=allow_insecure,
-            ),
-        )
-        raw_objects = _extract_dict_items(objects_map.get("objects")) or hits
-        envelopes: list[ValidatedCoreEnvelope] = []
-        for raw_obj in raw_objects[:limit]:
-            env = _normalize_raw_object_to_envelope(
-                raw_obj,
-                cfg.space_id,
-                cfg.default_ingest_timestamp,
-            )
-            if env is not None:
-                envelopes.append(env)
-        return tuple(envelopes)
+
+__all__ = (
+    "DEFAULT_CAPACITIES_API_VERSION",
+    "DEFAULT_INGEST_RANGE_FROM",
+    "INGEST_WATERMARK_NAMESPACE",
+    "BoundedSearchLimit",
+    "CapacitiesConfigExtras",
+    "CapacitiesConnector",
+    "CapacitiesConnectorConfig",
+    "CapacitiesDraftMode",
+    "CapacitiesDraftPublishReceipt",
+    "CapacitiesJsonMap",
+    "CapacitiesJsonValue",
+    "CapacitiesObjectRecord",
+    "CapacitiesPublishOptions",
+    "publish_dossier_to_capacities",
+)

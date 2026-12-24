@@ -51,30 +51,34 @@ from augur.gateway import (
 from augur.kernel import HybridWebSearchAdapter
 
 _GW_ROUTES: Final[dict[tuple[str, str], dict[str, object]]] = {
-    ("GET", "/spaces"): {"spaces": [{"id": "space-gw", "title": "Gateway"}]},
-    ("POST", "/search"): {
+    ("GET", "/space"): {"id": "space-gw", "title": "Gateway"},
+    ("GET", "/space/structures"): {"structures": []},
+    ("POST", "/objects/search"): {
         "results": [
             {
                 "id": "obj-gw-1",
-                "spaceId": "space-gw",
-                "structureId": "page",
+                "structureId": "RootPage",
                 "title": "Gateway Research Note",
-                "snippet": "MCP posture notes.",
             }
         ]
     },
-    ("GET", "/objects"): {
-        "objects": [
+    ("GET", "/objects/time"): {
+        "results": [
             {
                 "id": "obj-gw-1",
-                "spaceId": "space-gw",
-                "structureId": "page",
+                "structureId": "RootPage",
                 "title": "Gateway Research Note",
-                "markdown": "MCP posture body.",
-                "lastUpdated": "2026-12-15T01:00:00.000Z",
             }
-        ]
+        ],
+        "nextCursor": None,
+        "hasMore": False,
     },
+    ("GET", "/object/markdown"): {
+        "id": "obj-gw-1",
+        "structureId": "RootPage",
+        "markdown": "# Gateway Research Note\n\nMCP posture body.",
+    },
+    ("POST", "/blocks/daily-note/append"): {"id": "draft-gw-500", "status": "appended"},
     ("POST", "/object/markdown"): {"id": "draft-gw-500", "status": "created"},
 }
 
@@ -307,6 +311,8 @@ async def test_augur_cli_dry_run_and_mcp_posture(tmp_path: Path) -> None:
                 "space-gw",
                 "--credential-uri",
                 "env://CAPACITIES_API_TOKEN",
+                "--mode",
+                "daily_note_append",
                 "--apply",
             ),
             tmp_path,
@@ -316,7 +322,7 @@ async def test_augur_cli_dry_run_and_mcp_posture(tmp_path: Path) -> None:
         receipt_map = app_payload["receipt"]
         assert isinstance(receipt_map, dict)
         assert receipt_map["remote_object_id"] == "draft-gw-500"
-        assert ("POST", "/object/markdown") in recorded
+        assert ("POST", "/blocks/daily-note/append") in recorded
 
         ing_payload = _invoke_cli_json(
             ("ingest", "--connector", "capacities", "--limit", "5"),

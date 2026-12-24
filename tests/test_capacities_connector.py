@@ -1,9 +1,10 @@
-"""Verification suite for Capacities REST API 2.0 Dual-Plane Connector (INV-006..013)."""
+"""Verification suite for Capacities REST API 2.0 Dual-Plane Connector (INV-006..013, 024..025)."""
 
 import asyncio
 import inspect
 import json
 from collections.abc import Awaitable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
@@ -42,32 +43,96 @@ from augur.domain import (
 )
 from augur.sandbox import build_posture_scoped_toolset
 
-_STATIC_ROUTES: Final[dict[tuple[str, str], dict[str, object]]] = {
-    ("GET", "/spaces"): {"spaces": [{"id": "space-alpha", "title": "Research Lab"}]},
-    ("POST", "/search"): {
-        "results": [
-            {
-                "id": "obj-101",
-                "spaceId": "space-alpha",
-                "structureId": "page",
-                "title": "Quantum Error Correction Notes",
-                "snippet": "Threshold theorem overview.",
-            }
-        ]
-    },
-    ("GET", "/objects"): {
-        "objects": [
-            {
-                "id": "obj-101",
-                "spaceId": "space-alpha",
-                "structureId": "page",
-                "title": "Quantum Error Correction Notes",
-                "markdown": "Full threshold theorem notes.",
-                "lastUpdated": "2026-12-14T20:00:00.000Z",
-            }
-        ]
-    },
-}
+_FIXTURE_PATH: Final[Path] = (
+    Path(__file__).resolve().parent / "fixtures" / "capacities_openapi_v2.json"
+)
+
+
+@dataclass(frozen=True)
+class _RecordedRequest:
+    method: str
+    path: str
+    query: dict[str, str]
+    headers: dict[str, str]
+    json_body: dict[str, object] | None
+
+
+def _load_openapi_fixture() -> dict[str, object]:
+    raw: object = json.loads(_FIXTURE_PATH.read_text(encoding="utf-8"))
+    assert isinstance(raw, dict)
+    return raw
+
+
+def _assert_query_params_conform(
+    operation: dict[str, object],
+    req: _RecordedRequest,
+) -> None:
+    params = operation.get("parameters", [])
+    assert isinstance(params, list)
+    allowed_query: set[str] = set()
+    for param in params:
+        assert isinstance(param, dict)
+        if param.get("in") != "query":
+            continue
+        p_name = str(param["name"])
+        allowed_query.add(p_name)
+        if param.get("required") is True:
+            assert p_name in req.query, f"Missing required query param '{p_name}' on {req.path}."
+        if p_name in req.query and "enum" in param:
+            enum_vals = param["enum"]
+            assert isinstance(enum_vals, list)
+            assert req.query[p_name] in enum_vals
+    for q_key in req.query:
+        assert q_key in allowed_query, f"Undeclared query param '{q_key}' on {req.path}."
+
+
+def _assert_body_conforms(
+    operation: dict[str, object],
+    req: _RecordedRequest,
+) -> None:
+    body_spec = operation.get("requestBody")
+    if body_spec is None:
+        assert req.json_body is None
+        return
+    assert isinstance(body_spec, dict)
+    assert req.json_body is not None, f"Missing JSON body for {req.method} {req.path}."
+    required_fields = body_spec.get("required", [])
+    props = body_spec.get("properties", {})
+    assert isinstance(required_fields, list)
+    assert isinstance(props, dict)
+    for field_name in required_fields:
+        assert field_name in req.json_body, (
+            f"Missing required JSON body field '{field_name}' on {req.method} {req.path}."
+        )
+    if body_spec.get("additionalProperties") is False:
+        for key in req.json_body:
+            assert key in props, (
+                f"Undeclared JSON body field '{key}' on {req.method} {req.path} "
+                f"(allowed: {sorted(props)})."
+            )
+
+
+def _assert_request_conforms_to_openapi(
+    spec: dict[str, object],
+    req: _RecordedRequest,
+) -> None:
+    info = spec["info"]
+    assert isinstance(info, dict)
+    assert req.headers.get("x-capacities-api-version") == str(info["version"])
+    assert req.headers.get("authorization", "").startswith("Bearer ")
+    assert req.method != "DELETE"
+
+    paths = spec["paths"]
+    assert isinstance(paths, dict)
+    assert req.path in paths, f"Route {req.path} not declared in live OpenAPI v2 fixture."
+    path_item = paths[req.path]
+    assert isinstance(path_item, dict)
+    method_key = req.method.lower()
+    assert method_key in path_item, f"Method {req.method} not declared for {req.path}."
+    operation = path_item[method_key]
+    assert isinstance(operation, dict)
+    _assert_query_params_conform(operation, req)
+    _assert_body_conforms(operation, req)
 
 
 def _make_sample_dossier(dossier_id: str = "DOS-CAP-01") -> EpistemicDossier:
@@ -109,45 +174,237 @@ def _make_sample_dossier(dossier_id: str = "DOS-CAP-01") -> EpistemicDossier:
     )
 
 
-def _handle_draft_post(
+def _decode_json_body(request: httpx.Request) -> dict[str, object] | None:
+    if not request.content:
+        return None
+    decoded: object = json.loads(request.content.decode("utf-8"))
+    assert isinstance(decoded, dict)
+    return decoded
+
+
+def _handle_v2_write_routes(
     request: httpx.Request,
+    body: dict[str, object] | None,
     fail_first_post: list[bool] | None,
-) -> httpx.Response:
-    if fail_first_post and fail_first_post[0]:
-        fail_first_post[0] = False
-        return httpx.Response(503, json={"error": "temporary upstream outage"})
-    body = json.loads(request.content.decode("utf-8"))
-    assert "#augur-draft" in str(body.get("mdText", ""))
-    return httpx.Response(200, json={"id": "draft-obj-777", "status": "created"})
+) -> httpx.Response | None:
+    if request.method == "POST" and request.url.path == "/blocks/daily-note/append":
+        if fail_first_post and fail_first_post[0]:
+            fail_first_post[0] = False
+            return httpx.Response(503, json={"error": "temporary upstream outage"})
+        assert body is not None
+        assert "#augur-draft" in str(body.get("markdown", ""))
+        assert "Idempotency-Key" in request.headers
+        return httpx.Response(200, content=b"")
+    if request.method == "POST" and request.url.path == "/object/markdown":
+        if fail_first_post and fail_first_post[0]:
+            fail_first_post[0] = False
+            return httpx.Response(503, json={"error": "temporary upstream outage"})
+        assert body is not None
+        md_text = str(body.get("markdown", ""))
+        assert md_text.startswith("---\n")
+        assert "#augur-draft" in md_text
+        assert str(body.get("structureId", "")).strip() != ""
+        assert "Idempotency-Key" in request.headers
+        return httpx.Response(
+            200,
+            json={
+                "id": "draft-obj-777",
+                "structureId": str(body["structureId"]),
+                "collections": [],
+                "properties": {"title": {"type": "title", "title": {"value": "Draft"}}},
+            },
+        )
+    if request.method == "PATCH" and request.url.path == "/object/markdown":
+        assert body is not None
+        md_text = str(body.get("markdown", ""))
+        assert md_text.startswith("---\n")
+        return httpx.Response(
+            200,
+            json={
+                "id": str(body["id"]),
+                "structureId": "RootPage",
+                "collections": [],
+                "properties": {"title": {"type": "title", "title": {"value": "Patched"}}},
+            },
+        )
+    return None
+
+
+def _handle_v2_read_routes(
+    request: httpx.Request,
+    space_id: str,
+    object_revision: str,
+) -> httpx.Response | None:
+    static_reads: dict[tuple[str, str], dict[str, object]] = {
+        ("GET", "/space"): {"id": space_id, "title": "Research Lab"},
+        ("GET", "/space/structures"): {
+            "structures": [
+                {
+                    "id": "RootPage",
+                    "title": "Page",
+                    "pluralName": "Pages",
+                    "propertyDefinitions": [],
+                    "labelColor": "#3366ff",
+                    "collections": [],
+                }
+            ]
+        },
+        ("POST", "/objects/search"): {
+            "results": [
+                {
+                    "id": "obj-101",
+                    "structureId": "RootPage",
+                    "title": "Quantum Error Correction Notes",
+                }
+            ]
+        },
+        ("GET", "/objects/time"): {
+            "results": [
+                {
+                    "id": "obj-101",
+                    "structureId": "RootPage",
+                    "title": "Quantum Error Correction Notes",
+                }
+            ],
+            "nextCursor": None,
+            "hasMore": False,
+        },
+    }
+    matched = static_reads.get((request.method, request.url.path))
+    if matched is not None:
+        return httpx.Response(200, json=matched)
+    if (request.method, request.url.path) == ("GET", "/object/markdown"):
+        obj_id = request.url.params.get("id", "obj-101")
+        return httpx.Response(
+            200,
+            json={
+                "id": obj_id,
+                "structureId": "RootPage",
+                "markdown": "# Quantum Error Correction Notes\n\nFull threshold theorem notes.",
+            },
+        )
+    if (request.method, request.url.path) == ("GET", "/object"):
+        obj_id = request.url.params.get("id", "obj-101")
+        props: dict[str, object] = {
+            "title": {"type": "title", "title": {"value": "Quantum Error Correction Notes"}},
+        }
+        if object_revision:
+            props["lastUpdatedAt"] = {
+                "type": "lastUpdatedAt",
+                "lastUpdatedAt": {"value": object_revision},
+            }
+        return httpx.Response(
+            200,
+            json={"id": obj_id, "structureId": "RootPage", "collections": [], "properties": props},
+        )
+    return None
 
 
 def _build_mock_capacities_transport(
-    recorded: list[tuple[str, str, str]],
+    recorded: list[_RecordedRequest],
     *,
+    space_id: str = "space-alpha",
+    object_revision: str = "2026-12-14T20:00:00.000Z",
     fail_first_post: list[bool] | None = None,
 ) -> httpx.MockTransport:
+    spec = _load_openapi_fixture()
+
     def _handler(request: httpx.Request) -> httpx.Response:
-        recorded.append(
-            (request.method, request.url.path, request.headers.get("Authorization", ""))
+        body = _decode_json_body(request)
+        rec = _RecordedRequest(
+            method=request.method,
+            path=request.url.path,
+            query=dict(request.url.params),
+            headers={k.lower(): v for k, v in request.headers.items()},
+            json_body=body,
         )
-        static_payload = _STATIC_ROUTES.get((request.method, request.url.path))
-        if static_payload is not None:
-            return httpx.Response(200, json=static_payload)
-        if request.method == "POST" and request.url.path in {
-            "/object/markdown",
-            "/blocks/daily-note/append",
-        }:
-            return _handle_draft_post(request, fail_first_post)
-        if request.method == "PATCH" and request.url.path.startswith("/objects/"):
-            return httpx.Response(200, json={"id": "obj-101", "status": "patched"})
+        recorded.append(rec)
+        _assert_request_conforms_to_openapi(spec, rec)
+
+        read_resp = _handle_v2_read_routes(request, space_id, object_revision)
+        if read_resp is not None:
+            return read_resp
+        write_resp = _handle_v2_write_routes(request, body, fail_first_post)
+        if write_resp is not None:
+            return write_resp
         return httpx.Response(404, json={"error": "unknown route"})
 
     return httpx.MockTransport(_handler)
 
 
+async def _assert_draft_publish_defaults_and_idempotency(
+    cfg: CapacitiesConnectorConfig,
+    state_store: LocalSqliteStateStore,
+    secret_prov: EnvVarSecretProvider,
+    client: httpx.AsyncClient,
+    recorded: list[_RecordedRequest],
+) -> None:
+    dossier = _make_sample_dossier()
+    with pytest.raises(httpx.HTTPStatusError):
+        await publish_dossier_to_capacities(
+            dossier,
+            cfg,
+            state_store=state_store,
+            secret_provider=secret_prov,
+            http_client=client,
+        )
+
+    first_daily = await publish_dossier_to_capacities(
+        dossier,
+        cfg,
+        state_store=state_store,
+        secret_provider=secret_prov,
+        http_client=client,
+    )
+    assert first_daily.deduplicated is False
+    assert first_daily.endpoint_used == "/blocks/daily-note/append"
+
+    daily_posts_before = sum(
+        1 for r in recorded if r.method == "POST" and r.path == "/blocks/daily-note/append"
+    )
+    second_daily = await publish_dossier_to_capacities(
+        dossier,
+        cfg,
+        state_store=state_store,
+        secret_provider=secret_prov,
+        http_client=client,
+    )
+    daily_posts_after = sum(
+        1 for r in recorded if r.method == "POST" and r.path == "/blocks/daily-note/append"
+    )
+    assert second_daily.deduplicated is True
+    assert daily_posts_after == daily_posts_before
+
+    with pytest.raises(ValueError, match="structure_id"):
+        await publish_dossier_to_capacities(
+            dossier,
+            cfg,
+            state_store=state_store,
+            secret_provider=secret_prov,
+            target_mode=CapacitiesDraftMode.MARKDOWN_OBJECT,
+            http_client=client,
+        )
+    assert state_store.list_namespace_keys("capacities_v2_draft_watermarks") == (
+        first_daily.correlation_key,
+    )
+
+    md_pub = await publish_dossier_to_capacities(
+        dossier,
+        cfg,
+        state_store=state_store,
+        secret_provider=secret_prov,
+        target_mode=CapacitiesDraftMode.MARKDOWN_OBJECT,
+        structure_id="RootPage",
+        http_client=client,
+    )
+    assert md_pub.deduplicated is False
+    assert md_pub.remote_object_id == "draft-obj-777"
+    assert md_pub.endpoint_used == "/object/markdown"
+
+
 async def test_capacities_ingest_and_idempotent_draft_publish(tmp_path: Path) -> None:
-    """Plane A normalizes ValidatedCoreEnvelopes; Plane B deduplicates draft publish via CAS."""
-    recorded: list[tuple[str, str, str]] = []
+    """Plane A uses GET /objects/time + /object/markdown; Plane B defaults to daily_note_append."""
+    recorded: list[_RecordedRequest] = []
     fail_flag = [True]
     transport = _build_mock_capacities_transport(recorded, fail_first_post=fail_flag)
     secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret-99"})
@@ -158,6 +415,9 @@ async def test_capacities_ingest_and_idempotent_draft_publish(tmp_path: Path) ->
         timeout_sec=99,
     )
     assert cfg.timeout_sec == 30
+    assert cfg.api_version == "1.0.0"
+    assert cfg.default_structure_id is None
+    assert cfg.default_range_from == "1970-01-01T00:00:00.000Z"
     assert "cap-v2-secret-99" not in cfg.model_dump_json()
 
     async with httpx.AsyncClient(transport=transport) as client:
@@ -175,57 +435,23 @@ async def test_capacities_ingest_and_idempotent_draft_publish(tmp_path: Path) ->
         rehydrated = CapacitiesObjectRecord.from_core_event(envelopes[0].core_event)
         assert rehydrated.space_id == "space-alpha"
         assert rehydrated.object_id == "obj-101"
+        assert rehydrated.structure_type == "RootPage"
         assert rehydrated.title == "Quantum Error Correction Notes"
-        assert all(auth == "Bearer cap-v2-secret-99" for _, _, auth in recorded)
-
-        dossier = _make_sample_dossier()
-        with pytest.raises(httpx.HTTPStatusError):
-            await publish_dossier_to_capacities(
-                dossier,
-                cfg,
-                state_store=state_store,
-                secret_provider=secret_prov,
-                http_client=client,
-            )
-
-        first_pub = await publish_dossier_to_capacities(
-            dossier,
+        assert "Full threshold theorem notes." in rehydrated.markdown_excerpt
+        assert any(r.method == "GET" and r.path == "/objects/time" for r in recorded)
+        assert any(r.method == "GET" and r.path == "/object/markdown" for r in recorded)
+        assert all(
+            r.headers.get("authorization") == "Bearer cap-v2-secret-99"
+            and r.headers.get("x-capacities-api-version") == "1.0.0"
+            for r in recorded
+        )
+        await _assert_draft_publish_defaults_and_idempotency(
             cfg,
-            state_store=state_store,
-            secret_provider=secret_prov,
-            http_client=client,
+            state_store,
+            secret_prov,
+            client,
+            recorded,
         )
-        assert first_pub.deduplicated is False
-        assert first_pub.remote_object_id == "draft-obj-777"
-        assert first_pub.endpoint_used == "/object/markdown"
-
-        post_count_before_retry = sum(
-            1 for m, p, _ in recorded if m == "POST" and p == "/object/markdown"
-        )
-        second_pub = await publish_dossier_to_capacities(
-            dossier,
-            cfg,
-            state_store=state_store,
-            secret_provider=secret_prov,
-            http_client=client,
-        )
-        post_count_after_retry = sum(
-            1 for m, p, _ in recorded if m == "POST" and p == "/object/markdown"
-        )
-        assert second_pub.deduplicated is True
-        assert second_pub.remote_object_id == "draft-obj-777"
-        assert post_count_after_retry == post_count_before_retry
-
-        daily_pub = await publish_dossier_to_capacities(
-            dossier,
-            cfg,
-            state_store=state_store,
-            secret_provider=secret_prov,
-            target_mode=CapacitiesDraftMode.DAILY_NOTE_APPEND,
-            http_client=client,
-        )
-        assert daily_pub.deduplicated is False
-        assert daily_pub.endpoint_used == "/blocks/daily-note/append"
 
 
 async def _await_bound_result(result_or_coro: object) -> object:
@@ -235,17 +461,74 @@ async def _await_bound_result(result_or_coro: object) -> object:
     return awaited
 
 
+async def _exercise_bound_capabilities(
+    connector: CapacitiesConnector,
+    recorded: list[_RecordedRequest],
+) -> None:
+    bound = connector.bind_capabilities()
+    by_name = {b.spec.name: b.handler for b in bound}
+    _ = build_posture_scoped_toolset(bound, session_ceiling=MutationPosture.DRAFT_ONLY)
+
+    spaces_res = await _await_bound_result(by_name["capacities_list_spaces"]())
+    assert isinstance(spaces_res, dict) and spaces_res.get("id") == "space-alpha"
+
+    structs_res = await _await_bound_result(by_name["capacities_list_structures"]())
+    assert isinstance(structs_res, dict) and "structures" in structs_res
+
+    search_res = await _await_bound_result(
+        by_name["capacities_search_objects"](query="Quantum", limit=5, structure_id="RootPage")
+    )
+    assert isinstance(search_res, dict)
+
+    objs_res = await _await_bound_result(
+        by_name["capacities_read_objects"](object_ids=["obj-101"], include_metadata=True)
+    )
+    assert isinstance(objs_res, dict)
+    assert any(r.method == "GET" and r.path == "/object" for r in recorded)
+    assert any(r.method == "GET" and r.path == "/object/markdown" for r in recorded)
+
+    dossier_json = _make_sample_dossier().model_dump_json()
+    draft_res = await _await_bound_result(
+        by_name["capacities_publish_draft"](dossier_json=dossier_json)
+    )
+    assert isinstance(draft_res, CapacitiesDraftPublishReceipt)
+    assert draft_res.deduplicated is False
+    assert draft_res.endpoint_used == "/blocks/daily-note/append"
+
+    with pytest.raises(CasConflictError, match="revision"):
+        await _await_bound_result(
+            by_name["capacities_patch_object"](
+                object_id="obj-101",
+                markdown_body="Updated content",
+                expected_revision="2025-01-01T00:00:00.000Z",
+            )
+        )
+    assert not any(r.method == "PATCH" for r in recorded)
+
+    patch_res = await _await_bound_result(
+        by_name["capacities_patch_object"](
+            object_id="obj-101",
+            markdown_body="Updated content",
+            expected_revision="2026-12-14T20:00:00.000Z",
+        )
+    )
+    assert isinstance(patch_res, dict)
+    assert any(r.method == "PATCH" and r.path == "/object/markdown" for r in recorded)
+    assert not any(r.method == "DELETE" for r in recorded)
+
+
 async def test_capacities_structural_omission_of_delete_and_bound_capabilities(
     tmp_path: Path,
 ) -> None:
-    """CapacitiesConnector omits DELETE methods and binds read, draft, and gated-write tools."""
-    recorded: list[tuple[str, str, str]] = []
+    """CapacitiesConnector omits DELETE, verifies space_id, and enforces revision guard on PATCH."""
+    recorded: list[_RecordedRequest] = []
     transport = _build_mock_capacities_transport(recorded)
     secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
     state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "cap_caps.db"))
     cfg = CapacitiesConnectorConfig(
         space_id="space-alpha",
         credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+        default_structure_id="RootPage",
     )
 
     public_attrs = [name for name in dir(CapacitiesConnector) if not name.startswith("_")]
@@ -261,42 +544,84 @@ async def test_capacities_structural_omission_of_delete_and_bound_capabilities(
         specs = connector.capability_specs()
         assert not any("delete" in s.name for s in specs)
         ranks = {s.name: s.posture_rank for s in specs}
-        assert ranks["capacities_list_spaces"] == 0
-        assert ranks["capacities_search_objects"] == 0
-        assert ranks["capacities_read_objects"] == 0
-        assert ranks["capacities_publish_draft"] == 1
-        assert ranks["capacities_patch_object"] == 2
+        assert ranks == {
+            "capacities_list_spaces": 0,
+            "capacities_list_structures": 0,
+            "capacities_search_objects": 0,
+            "capacities_read_objects": 0,
+            "capacities_publish_draft": 1,
+            "capacities_patch_object": 2,
+        }
+        await _exercise_bound_capabilities(connector, recorded)
 
-        bound = connector.bind_capabilities()
-        by_name = {b.spec.name: b.handler for b in bound}
-        _ = build_posture_scoped_toolset(bound, session_ceiling=MutationPosture.DRAFT_ONLY)
 
-        spaces_res = await _await_bound_result(by_name["capacities_list_spaces"]())
-        assert isinstance(spaces_res, dict)
-        search_res = await _await_bound_result(
-            by_name["capacities_search_objects"](query="Quantum", limit=5)
+async def test_capacities_space_mismatch_and_missing_revision_fail_closed(tmp_path: Path) -> None:
+    """GET /space id mismatch and absent remote revision fail closed without mutating."""
+    recorded: list[_RecordedRequest] = []
+    transport = _build_mock_capacities_transport(
+        recorded,
+        space_id="space-other",
+        object_revision="",
+    )
+    secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "mismatch.db"))
+    cfg = CapacitiesConnectorConfig(
+        space_id="space-alpha",
+        credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        connector = CapacitiesConnector(
+            cfg,
+            state_store=state_store,
+            secret_provider=secret_prov,
+            http_client=client,
         )
-        assert isinstance(search_res, dict)
-        objs_res = await _await_bound_result(
-            by_name["capacities_read_objects"](object_ids=["obj-101"])
-        )
-        assert isinstance(objs_res, dict)
-
-        dossier_json = _make_sample_dossier().model_dump_json()
-        draft_res = await _await_bound_result(
-            by_name["capacities_publish_draft"](dossier_json=dossier_json)
-        )
-        assert isinstance(draft_res, CapacitiesDraftPublishReceipt)
-        assert draft_res.deduplicated is False
-
-        patch_res = await _await_bound_result(
-            by_name["capacities_patch_object"](
-                object_id="obj-101",
-                markdown_body="Updated content",
+        by_name = {b.spec.name: b.handler for b in connector.bind_capabilities()}
+        with pytest.raises(ValueError, match="space_id"):
+            await _await_bound_result(by_name["capacities_list_spaces"]())
+        with pytest.raises(ValueError, match="space_id"):
+            await connector.ingest_batch(limit=5)
+        with pytest.raises(CasConflictError, match="revision"):
+            await _await_bound_result(
+                by_name["capacities_patch_object"](
+                    object_id="obj-101",
+                    markdown_body="---\ntitle: Blocked\n---\n",
+                    expected_revision="rev-1",
+                )
             )
+        assert not any(r.method == "PATCH" for r in recorded)
+
+
+async def test_capacities_ingest_uses_seeded_operational_watermark(tmp_path: Path) -> None:
+    """ingest_batch seeds range[from] from OperationalStatePort watermark when present."""
+    recorded: list[_RecordedRequest] = []
+    transport = _build_mock_capacities_transport(recorded)
+    secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "wm_ingest.db"))
+    state_store.put_state_cas(
+        "capacities_v2_ingest_watermarks",
+        "space-alpha",
+        json.dumps({"last_updated_from": "2026-12-10T00:00:00.000Z"}).encode("utf-8"),
+        expected_version=0,
+        updated_at_epoch_ms=1_700_000_000_000,
+    )
+    cfg = CapacitiesConnectorConfig(
+        space_id="space-alpha",
+        credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        connector = CapacitiesConnector(
+            cfg,
+            state_store=state_store,
+            secret_provider=secret_prov,
+            http_client=client,
         )
-        assert isinstance(patch_res, dict)
-        assert not any(method == "DELETE" for method, _, _ in recorded)
+        envelopes = await connector.ingest_batch(limit=5)
+        assert len(envelopes) == 1
+    time_reqs = [r for r in recorded if r.method == "GET" and r.path == "/objects/time"]
+    assert len(time_reqs) == 1
+    assert time_reqs[0].query.get("mode") == "lastUpdated"
+    assert time_reqs[0].query.get("range[from]") == "2026-12-10T00:00:00.000Z"
 
 
 class _ConfigurableRacingStateStore:
@@ -336,7 +661,7 @@ class _ConfigurableRacingStateStore:
                 {
                     "status": self._winner_status,
                     "remote_object_id": self._remote_object_id,
-                    "endpoint_used": "/object/markdown",
+                    "endpoint_used": "/blocks/daily-note/append",
                 }
             ).encode("utf-8")
             self._inner.put_state_cas(
@@ -365,7 +690,7 @@ class _ConfigurableRacingStateStore:
 
 async def test_capacities_cas_race_returns_deduplicated_winner(tmp_path: Path) -> None:
     """Concurrent CasConflictError resolves cleanly to the winning published receipt."""
-    recorded: list[tuple[str, str, str]] = []
+    recorded: list[_RecordedRequest] = []
     transport = _build_mock_capacities_transport(recorded)
     secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
     base_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "race.db"))
@@ -445,12 +770,13 @@ async def _assert_non_http_failures_roll_back_in_flight_watermark(
 
 async def test_capacities_cas_conflict_and_base_exception_rollback(tmp_path: Path) -> None:
     """in_flight CAS conflicts fail closed, failed conflicts retry, BaseException rolls back."""
-    recorded: list[tuple[str, str, str]] = []
+    recorded: list[_RecordedRequest] = []
     transport = _build_mock_capacities_transport(recorded)
     secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
     cfg = CapacitiesConnectorConfig(
         space_id="space-alpha",
         credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+        default_structure_id="RootPage",
     )
 
     in_flight_base = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "in_flight.db"))
@@ -492,6 +818,7 @@ async def test_capacities_cas_conflict_and_base_exception_rollback(tmp_path: Pat
             cfg,
             state_store=failed_race,
             secret_provider=secret_prov,
+            target_mode=CapacitiesDraftMode.MARKDOWN_OBJECT,
             http_client=client,
         )
     assert retried_receipt.deduplicated is False
@@ -520,9 +847,9 @@ async def test_capacities_cas_conflict_and_base_exception_rollback(tmp_path: Pat
 def _build_malformed_wire_transport(raw_paths: list[bytes]) -> httpx.MockTransport:
     def _handler(request: httpx.Request) -> httpx.Response:
         raw_paths.append(request.url.raw_path)
-        if (request.method, request.url.path) == ("GET", "/spaces"):
-            return httpx.Response(200, json={"spaces": [{"id": "space-alpha", "title": "Lab"}]})
-        if (request.method, request.url.path) == ("POST", "/search"):
+        if (request.method, request.url.path) == ("GET", "/space"):
+            return httpx.Response(200, json={"id": "space-alpha", "title": "Lab"})
+        if (request.method, request.url.path) == ("GET", "/objects/time"):
             return httpx.Response(
                 200,
                 json={
@@ -532,31 +859,37 @@ def _build_malformed_wire_transport(raw_paths: list[bytes]) -> httpx.MockTranspo
                         {"id": True, "title": "Bool ID"},
                         {"id": "   ", "title": "Blank ID"},
                         {"id": "../traversal", "title": "Traversal ID"},
-                        {"id": "obj-valid", "title": "Valid Hit"},
-                    ]
+                        {"id": "obj-valid", "structureId": None, "title": "Strict Wire Title"},
+                    ],
+                    "nextCursor": None,
+                    "hasMore": False,
                 },
             )
-        if (request.method, request.url.path) == ("GET", "/objects"):
+        if (request.method, request.url.path) == ("GET", "/object/markdown"):
             return httpx.Response(
                 200,
                 json={
-                    "objects": [
-                        {"id": None, "title": "Null Object ID"},
-                        {"id": "obj-null-title", "title": None},
-                        {"id": "obj-int-title", "title": 123},
-                        {"id": "obj-bool-title", "title": False},
-                        {
-                            "id": "obj-valid",
-                            "spaceId": None,
-                            "structureId": None,
-                            "title": "Strict Wire Title",
-                            "markdown": None,
-                            "lastUpdated": None,
-                        },
-                    ]
+                    "id": "obj-valid",
+                    "structureId": None,
+                    "markdown": None,
                 },
             )
-        if request.method == "PATCH":
+        if (request.method, request.url.path) == ("GET", "/object"):
+            return httpx.Response(
+                200,
+                json={
+                    "id": request.url.params.get("id", "obj-valid"),
+                    "structureId": "RootPage",
+                    "collections": [],
+                    "properties": {
+                        "lastUpdatedAt": {
+                            "type": "lastUpdatedAt",
+                            "lastUpdatedAt": {"value": "rev-strict-1"},
+                        }
+                    },
+                },
+            )
+        if (request.method, request.url.path) == ("PATCH", "/object/markdown"):
             return httpx.Response(200, json={"id": "obj-valid", "status": "patched"})
         return httpx.Response(404, json={"error": "not found"})
 
@@ -605,6 +938,7 @@ async def test_capacities_strict_wire_strings_and_path_origin_guards(tmp_path: P
                     by_name["capacities_patch_object"](
                         object_id=bad_id,
                         markdown_body="Blocked",
+                        expected_revision="rev-strict-1",
                     )
                 )
             with pytest.raises(ValueError, match="single non-dot"):
@@ -614,10 +948,12 @@ async def test_capacities_strict_wire_strings_and_path_origin_guards(tmp_path: P
             by_name["capacities_patch_object"](
                 object_id="obj:101?admin=1#frag",
                 markdown_body="Encoded",
+                expected_revision="rev-strict-1",
             )
         )
         assert isinstance(patched, dict)
-        assert b"/objects/obj%3A101%3Fadmin%3D1%23frag" in raw_paths
+        assert any(b"/object?id=" in raw for raw in raw_paths)
+        assert b"/object/markdown" in raw_paths
 
 
 @given(raw_timeout=st.integers(min_value=0, max_value=500))
@@ -629,3 +965,4 @@ def test_capacities_config_timeout_clamping_property(raw_timeout: int) -> None:
         timeout_sec=raw_timeout,
     )
     assert 1 <= cfg.timeout_sec <= 30
+    assert cfg.api_version == "1.0.0"

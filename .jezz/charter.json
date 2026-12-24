@@ -1,7 +1,7 @@
 {
   "charter_id": "CHR-AUGUR-01",
   "title": "Augur General Research Kernel, Dual-Plane ConnectorPort, and Capacities v2 Connector",
-  "vision": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, and non-destructive Capacities REST API 2.0 connector.",
+  "vision": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, non-destructive Capacities REST API 2.0 connector aligned with live OpenAPI v2, and declarative BedrockManifest AWS S3/DynamoDB/LanceDB gateway runtime.",
   "reality_probe": {
     "detected_manifests": [
       "pyproject.toml"
@@ -9,7 +9,7 @@
     "detected_languages": [
       "python"
     ],
-    "existing_prod_modules": 3,
+    "existing_prod_modules": 20,
     "declared_dependencies": [
       "alloy",
       "bedrock",
@@ -32,32 +32,33 @@
     "missing_binaries": [],
     "verified_packages": [],
     "missing_packages": [],
-    "evidence_digest": "sha256:fe54565b4452146cb2877eb413fba764aeed8ec7c0dff63cc20cd24c5eb4550a"
+    "evidence_digest": "sha256:c6fbf866cc3d9a5f46566fcccdd7394cde37bf2848cbe8bdd8e496c4e553e9dc"
   },
   "detected_triggers": [
+    "constrained_domain",
     "external_boundary",
     "universal"
   ],
   "resolutions": [
     {
       "axis": "domain_ontology",
-      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort.",
+      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort.",
       "decided_constraints": [
-        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort."
+        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort."
       ]
     },
     {
       "axis": "hazard_mutation_policy",
-      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, and structural omission of Capacities DEL endpoints.",
+      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, quota-safe daily-note draft defaults, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints.",
       "decided_constraints": [
-        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, and structural omission of Capacities DEL endpoints."
+        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, quota-safe daily-note draft defaults, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints."
       ]
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Five sequential mandate slices (domain, sandbox, connectors, kernel, gateway) inside src/augur/ pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0.",
+      "summary": "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus v0.2.0 Capacities OpenAPI v2 alignment (#15) and BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16) pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0.",
       "decided_constraints": [
-        "Five sequential mandate slices (domain, sandbox, connectors, kernel, gateway) inside src/augur/ pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0."
+        "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus v0.2.0 Capacities OpenAPI v2 alignment (#15) and BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16) pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0."
       ]
     }
   ],
@@ -359,29 +360,146 @@
         "Autonomous GATED_WRITE execution over MCP without explicit operator approval."
       ],
       "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-CAPACITIES-V2",
+      "title": "Issue #15 — Capacities OpenAPI v2 Alignment, Version Header, and Revision Guard",
+      "objective": "Align CapacitiesConnector and publish_dossier_to_capacities with live Capacities OpenAPI v2 routes, X-Capacities-Api-Version headers, quota-safe daily-note draft defaults, and optimistic revision guards.",
+      "invariants": [
+        {
+          "invariant_id": "INV-024",
+          "statement": "Every outbound HTTP request emitted by CapacitiesConnector and publish_dossier_to_capacities includes X-Capacities-Api-Version alongside host-resolved Authorization Bearer token, routes space and structure discovery to GET /space and GET /space/structures, routes search and Plane A ingestion to POST /objects/search and GET /objects/time, and routes batch reads to LoopBudget-bounded GET /object/markdown and GET /object calls.",
+          "verification_symbol": "augur.connectors.capacities.CapacitiesConnector"
+        },
+        {
+          "invariant_id": "INV-025",
+          "statement": "Draft publication defaults to CapacitiesDraftMode.DAILY_NOTE_APPEND posting live OpenAPI schema fields to POST /blocks/daily-note/append, requires non-empty structure_id for CapacitiesDraftMode.MARKDOWN_OBJECT prior to claiming any CAS watermark, enforces optimistic revision verification on capacities_patch_object, and retains zero DELETE methods or endpoints.",
+          "verification_symbol": "augur.connectors.capacities.publish_dossier_to_capacities"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_connectors_v2",
+          "owned_files": [
+            "src/augur/connectors/__init__.py",
+            "src/augur/connectors/_capacities_wire.py",
+            "src/augur/connectors/capacities.py"
+          ],
+          "contract_symbols": [
+            "augur.connectors.capacities.CapacitiesConnector",
+            "augur.connectors.capacities.CapacitiesConnectorConfig",
+            "augur.connectors.capacities.publish_dossier_to_capacities"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_connectors_v2_tests",
+          "owned_files": [
+            "tests/fixtures/capacities_openapi_v2.json",
+            "tests/test_capacities_connector.py",
+            "tests/test_gateway_cli_and_mcp.py"
+          ],
+          "contract_symbols": [
+            "test_capacities_ingest_and_idempotent_draft_publish"
+          ],
+          "depends_on": [
+            "scope_augur_connectors_v2"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Destructive Capacities DEL /object or DEL /block endpoints."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
+      "title": "Issue #16 — BedrockManifest AWS Gateway Wiring, MCP Connector Flags, and v0.2.0 Seal",
+      "objective": "Wire declarative BedrockManifest AWS S3/DynamoDB/LanceDB runtime resolution across augur CLI and stdio MCP gateways, expose Capacities MCP flags and Plane A --persist lake archival, and release v0.2.0.",
+      "invariants": [
+        {
+          "invariant_id": "INV-026",
+          "statement": "Gateway runtime port resolution resolves optional --bedrock-manifest via ContainedPath, preserves local .augur defaults when omitted, and binds S3ArtifactLake, LanceHybridIndex, and DynamoOperationalStateStore when supplied while maintaining EpistemicDossier ProvenanceSpan closure across s3:// and cas:// URIs.",
+          "verification_symbol": "augur.gateway.mcp_server.build_augur_mcp_server"
+        },
+        {
+          "invariant_id": "INV-027",
+          "statement": "augur publish defaults --mode to daily_note_append with --structure-id, --date, and --api-version flags, augur mcp binds CapacitiesConnector under read_only or draft_only posture when --space-id is supplied with zero GATED_WRITE tools exposed, and augur ingest --persist archives RFC 8785 JCS batches to ArtifactLakePort while advancing monotonic ingestion watermarks in OperationalStatePort.",
+          "verification_symbol": "augur.gateway.cli.run_augur_cli"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_gateway_v2",
+          "owned_files": [
+            "blueprint.json",
+            "dossier.json",
+            "pyproject.toml",
+            "src/augur/gateway/__init__.py",
+            "src/augur/gateway/bedrock_runtime.py",
+            "src/augur/gateway/cli.py",
+            "src/augur/gateway/mcp_server.py",
+            "src/augur/gateway/sealer.py",
+            "uv.lock"
+          ],
+          "contract_symbols": [
+            "augur.gateway.cli.run_augur_cli",
+            "augur.gateway.mcp_server.build_augur_mcp_server",
+            "augur.gateway.sealer.seal_augur_workspace"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_gateway_v2_tests",
+          "owned_files": [
+            "tests/test_gateway_cli_and_mcp.py"
+          ],
+          "contract_symbols": [
+            "test_augur_cli_dry_run_and_mcp_posture"
+          ],
+          "depends_on": [
+            "scope_augur_gateway_v2"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Autonomous GATED_WRITE execution over MCP without explicit operator approval."
+      ],
+      "open_ambiguities": []
     }
   ],
-  "mandate_dependencies": [],
+  "mandate_dependencies": [
+    {
+      "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
+      "depends_on": "MND-AUGUR-06-CAPACITIES-V2"
+    }
+  ],
   "lot_line_assessments": [
     {
       "mandate_id": "MND-AUGUR-01-DOMAIN",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 6,
+      "existing_prod_modules": 20,
+      "projected_package_modules": 20,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 1,
+      "inbound_core_importers": 10,
       "is_zero_fan_in_satellite": false,
-      "public_api_sufficient": true,
+      "public_api_sufficient": false,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal",
         "verification_suite"
@@ -391,9 +509,9 @@
     },
     {
       "mandate_id": "MND-AUGUR-02-SANDBOX",
-      "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 6,
+      "disposition": "workspace_compartment",
+      "existing_prod_modules": 20,
+      "projected_package_modules": 20,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -404,10 +522,13 @@
       "public_api_sufficient": true,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
         "sensitive_context",
         "universal",
         "verification_suite"
@@ -415,27 +536,29 @@
       "escalated_triggers": [
         "sensitive_context"
       ],
-      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+      "rationale": "Zero-fan-in consumer capability introduces CRP dependency/trigger shear (deps=[], triggers=['sensitive_context']); isolate in a dedicated workspace compartment or member wheel."
     },
     {
       "mandate_id": "MND-AUGUR-03-CONNECTORS",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 5,
+      "existing_prod_modules": 20,
+      "projected_package_modules": 20,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 2,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 0,
-      "is_zero_fan_in_satellite": true,
-      "public_api_sufficient": true,
+      "inbound_core_importers": 1,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
         "external_boundary",
         "sensitive_context",
         "universal",
@@ -449,22 +572,25 @@
     {
       "mandate_id": "MND-AUGUR-04-KERNEL",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 8,
+      "existing_prod_modules": 20,
+      "projected_package_modules": 20,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 0,
-      "is_zero_fan_in_satellite": true,
-      "public_api_sufficient": true,
+      "inbound_core_importers": 2,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
         "sensitive_context",
         "universal",
         "verification_suite"
@@ -477,8 +603,8 @@
     {
       "mandate_id": "MND-AUGUR-05-GATEWAY",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 7,
+      "existing_prod_modules": 20,
+      "projected_package_modules": 20,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 4,
@@ -489,10 +615,72 @@
       "public_api_sufficient": true,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-06-CAPACITIES-V2",
+      "disposition": "in_package",
+      "existing_prod_modules": 20,
+      "projected_package_modules": 21,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 3,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 1,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "sensitive_context",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [
+        "sensitive_context"
+      ],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
+      "disposition": "in_package",
+      "existing_prod_modules": 20,
+      "projected_package_modules": 21,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 5,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
         "universal",
         "verification_suite"
       ],
@@ -500,5 +688,5 @@
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:7762bf6bfb480c87ec7a67565ce075280881ff35515ce4f99d8e3f53ed6e5bef"
+  "charter_seal": "sha256:782a0031f8ec162502ddbc13533dc9f166b0ebf7d1fc7ac92709757930963e77"
 }
