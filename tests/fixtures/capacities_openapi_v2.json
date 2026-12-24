@@ -1,0 +1,325 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Capacities API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.capacities.io"
+    }
+  ],
+  "required_headers": [
+    "Authorization",
+    "X-Capacities-Api-Version"
+  ],
+  "paths": {
+    "/space": {
+      "get": {
+        "summary": "Get space",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "required": [
+              "id",
+              "title"
+            ],
+            "properties": [
+              "id",
+              "title",
+              "icon"
+            ]
+          }
+        }
+      }
+    },
+    "/space/structures": {
+      "get": {
+        "summary": "Get space structures",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "required": [
+              "structures"
+            ],
+            "properties": [
+              "structures"
+            ]
+          }
+        }
+      }
+    },
+    "/objects/search": {
+      "post": {
+        "summary": "Search objects",
+        "parameters": [],
+        "requestBody": {
+          "required": [
+            "query"
+          ],
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "structureIds": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 25
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          "additionalProperties": false
+        },
+        "responses": {
+          "200": {
+            "required": [
+              "results"
+            ],
+            "properties": [
+              "results"
+            ]
+          }
+        }
+      }
+    },
+    "/objects/time": {
+      "get": {
+        "summary": "List objects by time",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mode",
+            "required": true,
+            "enum": [
+              "createdAt",
+              "lastUpdated"
+            ]
+          },
+          {
+            "in": "query",
+            "name": "range[from]",
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "range[to]",
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "minimum": 1,
+            "maximum": 100
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "structureId",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "required": [
+              "results",
+              "nextCursor",
+              "hasMore"
+            ],
+            "properties": [
+              "results",
+              "nextCursor",
+              "hasMore"
+            ]
+          }
+        }
+      }
+    },
+    "/object": {
+      "get": {
+        "summary": "Get object",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "required": [
+              "id",
+              "structureId",
+              "collections",
+              "properties"
+            ],
+            "properties": [
+              "id",
+              "structureId",
+              "collections",
+              "properties",
+              "blocks"
+            ]
+          }
+        }
+      }
+    },
+    "/object/markdown": {
+      "get": {
+        "summary": "Get object as Markdown",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "required": [
+              "id",
+              "structureId",
+              "markdown"
+            ],
+            "properties": [
+              "id",
+              "structureId",
+              "markdown"
+            ]
+          }
+        }
+      },
+      "post": {
+        "summary": "Create object from Markdown",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "maxLength": 255
+          }
+        ],
+        "requestBody": {
+          "required": [
+            "structureId",
+            "markdown"
+          ],
+          "properties": {
+            "structureId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "markdown": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "responses": {
+          "200": {
+            "required": [
+              "id",
+              "structureId",
+              "collections",
+              "properties"
+            ],
+            "properties": [
+              "id",
+              "structureId",
+              "collections",
+              "properties",
+              "blocks"
+            ]
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update object properties from Markdown",
+        "parameters": [],
+        "requestBody": {
+          "required": [
+            "id",
+            "markdown"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "markdown": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "responses": {
+          "200": {
+            "required": [
+              "id",
+              "structureId",
+              "collections",
+              "properties"
+            ],
+            "properties": [
+              "id",
+              "structureId",
+              "collections",
+              "properties",
+              "blocks"
+            ]
+          }
+        }
+      }
+    },
+    "/blocks/daily-note/append": {
+      "post": {
+        "summary": "Append blocks to daily note",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "maxLength": 255
+          }
+        ],
+        "requestBody": {
+          "required": [],
+          "properties": {
+            "date": {
+              "type": "string"
+            },
+            "noTimeStamp": {
+              "type": "boolean"
+            },
+            "blocks": {
+              "type": "array"
+            },
+            "markdown": {
+              "type": "string",
+              "maxLength": 200000
+            }
+          },
+          "additionalProperties": false
+        },
+        "responses": {
+          "200": {
+            "required": [],
+            "properties": []
+          }
+        }
+      }
+    }
+  }
+}

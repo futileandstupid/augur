@@ -1,8 +1,8 @@
 {
   "mandate": {
-    "mandate_id": "MND-AUGUR-V010",
+    "mandate_id": "MND-AUGUR-V020",
     "title": "Augur General Research Kernel, Dual-Plane ConnectorPort, and Capacities v2 Connector",
-    "objective": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, and non-destructive Capacities REST API 2.0 connector.",
+    "objective": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, non-destructive Capacities REST API 2.0 connector aligned with live OpenAPI v2, and declarative BedrockManifest AWS S3/DynamoDB/LanceDB gateway runtime.",
     "invariants": [
       {
         "invariant_id": "INV-001",
@@ -52,6 +52,26 @@
       {
         "invariant_id": "INV-010",
         "statement": "The augur CLI defaults publish to dry-run preview unless --apply is passed, writes sealed blueprint.json and dossier.json atomically via sibling temp-file replacement, and exposes strictly READ_ONLY and DRAFT_ONLY MCP tools by default.",
+        "verification_symbol": "augur.gateway.cli.run_augur_cli"
+      },
+      {
+        "invariant_id": "INV-024",
+        "statement": "Every outbound HTTP request emitted by CapacitiesConnector and publish_dossier_to_capacities includes X-Capacities-Api-Version alongside host-resolved Authorization Bearer token, routes space and structure discovery to GET /space and GET /space/structures, routes search and Plane A ingestion to POST /objects/search and GET /objects/time, and routes batch reads to LoopBudget-bounded GET /object/markdown and GET /object calls.",
+        "verification_symbol": "augur.connectors.capacities.CapacitiesConnector"
+      },
+      {
+        "invariant_id": "INV-025",
+        "statement": "Draft publication defaults to CapacitiesDraftMode.DAILY_NOTE_APPEND posting live OpenAPI schema fields to POST /blocks/daily-note/append, requires non-empty structure_id for CapacitiesDraftMode.MARKDOWN_OBJECT prior to claiming any CAS watermark, enforces optimistic revision verification on capacities_patch_object, and retains zero DELETE methods or endpoints.",
+        "verification_symbol": "augur.connectors.capacities.publish_dossier_to_capacities"
+      },
+      {
+        "invariant_id": "INV-026",
+        "statement": "Gateway runtime port resolution resolves optional --bedrock-manifest via ContainedPath, preserves local .augur defaults when omitted, and binds S3ArtifactLake, LanceHybridIndex, and DynamoOperationalStateStore when supplied while maintaining EpistemicDossier ProvenanceSpan closure across s3:// and cas:// URIs.",
+        "verification_symbol": "augur.gateway.mcp_server.build_augur_mcp_server"
+      },
+      {
+        "invariant_id": "INV-027",
+        "statement": "augur publish defaults --mode to daily_note_append with --structure-id, --date, and --api-version flags, augur mcp binds CapacitiesConnector under read_only or draft_only posture when --space-id is supplied with zero GATED_WRITE tools exposed, and augur ingest --persist archives RFC 8785 JCS batches to ArtifactLakePort while advancing monotonic ingestion watermarks in OperationalStatePort.",
         "verification_symbol": "augur.gateway.cli.run_augur_cli"
       }
     ],
@@ -104,13 +124,15 @@
         "scope_id": "scope_augur_connectors",
         "owned_files": [
           "src/augur/connectors/__init__.py",
+          "src/augur/connectors/_capacities_wire.py",
           "src/augur/connectors/capacities.py",
           "tests/test_capacities_connector.py"
         ],
         "contract_symbols": [
           "augur.connectors.capacities.CapacitiesConnector",
           "augur.connectors.capacities.publish_dossier_to_capacities",
-          "test_capacities_ingest_and_idempotent_draft_publish"
+          "test_capacities_ingest_and_idempotent_draft_publish",
+          "augur.connectors.capacities.CapacitiesConnectorConfig"
         ],
         "depends_on": [
           "scope_augur_domain"
@@ -141,6 +163,7 @@
         "scope_id": "scope_augur_gateway",
         "owned_files": [
           "src/augur/gateway/__init__.py",
+          "src/augur/gateway/bedrock_runtime.py",
           "src/augur/gateway/cli.py",
           "src/augur/gateway/mcp_server.py",
           "src/augur/gateway/sealer.py",
@@ -165,47 +188,47 @@
     "open_ambiguities": []
   },
   "permit": {
-    "permit_id": "PERMIT-AUGUR-V010",
+    "permit_id": "PERMIT-AUGUR-V020",
     "active_triggers": [
-      "constrained_domain",
       "sensitive_context",
+      "universal",
       "external_boundary",
       "verification_suite",
-      "universal"
+      "constrained_domain"
     ],
     "bound_code_ids": [
-      "JBC-COG-004",
-      "JBC-OBS-003",
-      "JBC-OBS-002",
-      "JBC-FLT-002",
-      "JBC-COG-002",
-      "JBC-FLT-003",
-      "JBC-SEC-002",
-      "JBC-VRF-003",
-      "JBC-DBC-002",
-      "JBC-SEC-001",
-      "JBC-VRF-001",
-      "JBC-DBC-005",
-      "JBC-DBC-001",
-      "JBC-VRF-002",
-      "JBC-FLT-006",
-      "JBC-VRF-005",
-      "JBC-SEC-003",
-      "JBC-SEC-006",
-      "JBC-COG-005",
-      "JBC-OBS-001",
+      "JBC-COG-003",
+      "JBC-SEC-005",
       "JBC-DBC-003",
+      "JBC-OBS-001",
+      "JBC-DBC-005",
+      "JBC-VRF-003",
+      "JBC-VRF-006",
+      "JBC-SEC-002",
+      "JBC-DBC-002",
+      "JBC-COG-005",
+      "JBC-VRF-002",
+      "JBC-FLT-001",
+      "JBC-FLT-006",
+      "JBC-DBC-001",
+      "JBC-SEC-003",
+      "JBC-COG-006",
+      "JBC-COG-001",
+      "JBC-FLT-003",
+      "JBC-OBS-002",
+      "JBC-SEC-006",
       "JBC-VRF-004",
       "JBC-DBC-004",
       "JBC-FLT-004",
-      "JBC-COG-006",
       "JBC-SEC-004",
-      "JBC-COG-003",
-      "JBC-SEC-005",
-      "JBC-VRF-006",
-      "JBC-FLT-001",
-      "JBC-COG-001",
-      "JBC-FLT-005"
+      "JBC-VRF-001",
+      "JBC-FLT-005",
+      "JBC-OBS-003",
+      "JBC-SEC-001",
+      "JBC-COG-002",
+      "JBC-COG-004",
+      "JBC-FLT-002",
+      "JBC-VRF-005"
     ],
     "variances": [],
     "profile": "standard",
@@ -353,32 +376,34 @@
     ]
   },
   "mutated_files": [
-    "src/augur/gateway/cli.py",
-    "src/augur/kernel/orchestrator.py",
-    "src/augur/gateway/mcp_server.py",
-    "src/augur/gateway/sealer.py",
-    "src/augur/kernel/providers.py",
-    "src/augur/connectors/capacities.py",
-    "tests/test_research_kernel.py",
-    "src/augur/connectors/__init__.py",
-    "src/augur/domain/ports.py",
-    "src/augur/domain/schemas.py",
     "tests/test_capacities_connector.py",
-    "tests/test_bounds.py",
-    "tests/test_domain_contracts.py",
+    "src/augur/gateway/cli.py",
     "tests/test_sandbox_firewall.py",
-    "tests/test_gateway_cli_and_mcp.py",
-    "src/augur/sandbox/spill_capability.py",
-    "src/augur/gateway/__init__.py",
-    "src/augur/domain/bounds.py",
+    "tests/test_research_kernel.py",
+    "src/augur/__init__.py",
+    "src/augur/connectors/__init__.py",
+    "src/augur/kernel/orchestrator.py",
+    "src/augur/connectors/capacities.py",
+    "src/augur/gateway/bedrock_runtime.py",
+    "src/augur/gateway/mcp_server.py",
+    "src/augur/domain/ports.py",
     "src/augur/kernel/__init__.py",
-    "src/augur/kernel/falsifier.py",
-    "src/augur/domain/__init__.py",
-    "src/augur/sandbox/monty_firewall.py",
+    "tests/test_bounds.py",
+    "src/augur/sandbox/spill_capability.py",
+    "src/augur/connectors/_capacities_wire.py",
     "src/augur/kernel/search.py",
-    "src/augur/sandbox/__init__.py",
+    "src/augur/domain/bounds.py",
+    "tests/test_domain_contracts.py",
+    "src/augur/domain/__init__.py",
+    "src/augur/kernel/providers.py",
+    "src/augur/sandbox/monty_firewall.py",
+    "tests/test_gateway_cli_and_mcp.py",
+    "src/augur/domain/schemas.py",
+    "src/augur/gateway/sealer.py",
     "src/augur/domain/routing.py",
-    "src/augur/__init__.py"
+    "src/augur/kernel/falsifier.py",
+    "src/augur/gateway/__init__.py",
+    "src/augur/sandbox/__init__.py"
   ],
   "ratchet_scoped": false,
   "require_smt_verification": true,
@@ -406,10 +431,10 @@
         "member_id": ".",
         "language": "python",
         "wall_rating": "compartment_wall",
-        "module_count": 2,
+        "module_count": 3,
         "max_modules": 35,
-        "public_symbol_count": 11,
-        "breaker_count": 3,
+        "public_symbol_count": 28,
+        "breaker_count": 17,
         "topological_rank": 1,
         "redline_status": "existing"
       },
@@ -432,10 +457,10 @@
         "member_id": ".",
         "language": "python",
         "wall_rating": "compartment_wall",
-        "module_count": 4,
+        "module_count": 5,
         "max_modules": 35,
-        "public_symbol_count": 12,
-        "breaker_count": 12,
+        "public_symbol_count": 16,
+        "breaker_count": 16,
         "topological_rank": 0,
         "redline_status": "existing"
       },
@@ -841,6 +866,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "augur/connectors::in:CapacitiesConfigExtras",
+        "room_id": "augur/connectors",
+        "symbol_name": "CapacitiesConfigExtras",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "augur/connectors::in:CapacitiesConnector",
         "room_id": "augur/connectors",
         "symbol_name": "CapacitiesConnector",
@@ -892,6 +925,38 @@
         "pin_id": "augur/connectors::in:CapacitiesObjectRecord",
         "room_id": "augur/connectors",
         "symbol_name": "CapacitiesObjectRecord",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "augur/connectors::in:CapacitiesPublishOptions",
+        "room_id": "augur/connectors",
+        "symbol_name": "CapacitiesPublishOptions",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "augur/connectors::in:DEFAULT_CAPACITIES_API_VERSION",
+        "room_id": "augur/connectors",
+        "symbol_name": "DEFAULT_CAPACITIES_API_VERSION",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "augur/connectors::in:DEFAULT_INGEST_RANGE_FROM",
+        "room_id": "augur/connectors",
+        "symbol_name": "DEFAULT_INGEST_RANGE_FROM",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "augur/connectors::in:INGEST_WATERMARK_NAMESPACE",
+        "room_id": "augur/connectors",
+        "symbol_name": "INGEST_WATERMARK_NAMESPACE",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1305,6 +1370,22 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "augur/gateway::in:BedrockPortOverrides",
+        "room_id": "augur/gateway",
+        "symbol_name": "BedrockPortOverrides",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "augur/gateway::in:BedrockRuntimePorts",
+        "room_id": "augur/gateway",
+        "symbol_name": "BedrockRuntimePorts",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "augur/gateway::in:CliExitCode",
         "room_id": "augur/gateway",
         "symbol_name": "CliExitCode",
@@ -1388,6 +1469,22 @@
         "pin_id": "augur/gateway::in:main",
         "room_id": "augur/gateway",
         "symbol_name": "main",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "augur/gateway::in:resolve_bedrock_runtime_ports",
+        "room_id": "augur/gateway",
+        "symbol_name": "resolve_bedrock_runtime_ports",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "augur/gateway::in:resolve_contained_manifest_path",
+        "room_id": "augur/gateway",
+        "symbol_name": "resolve_contained_manifest_path",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1687,9 +1784,93 @@
         "guard_kind": "strict_schema"
       },
       {
+        "breaker_id": "augur/connectors::cb:CapacitiesEndpointSpec",
+        "room_id": "augur/connectors",
+        "symbol_name": "CapacitiesEndpointSpec",
+        "guard_kind": "strict_schema"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:CapacitiesWireCtx",
+        "room_id": "augur/connectors",
+        "symbol_name": "CapacitiesWireCtx",
+        "guard_kind": "strict_schema"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:build_draft_endpoint_and_payload",
+        "room_id": "augur/connectors",
+        "symbol_name": "build_draft_endpoint_and_payload",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:derive_publish_correlation_key",
+        "room_id": "augur/connectors",
+        "symbol_name": "derive_publish_correlation_key",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:dispatch_capacities_json",
+        "room_id": "augur/connectors",
+        "symbol_name": "dispatch_capacities_json",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:ensure_patch_frontmatter_markdown",
+        "room_id": "augur/connectors",
+        "symbol_name": "ensure_patch_frontmatter_markdown",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:extract_dict_items",
+        "room_id": "augur/connectors",
+        "symbol_name": "extract_dict_items",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:extract_non_empty_str",
+        "room_id": "augur/connectors",
+        "symbol_name": "extract_non_empty_str",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:extract_object_revision",
+        "room_id": "augur/connectors",
+        "symbol_name": "extract_object_revision",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:is_valid_object_id_segment",
+        "room_id": "augur/connectors",
+        "symbol_name": "is_valid_object_id_segment",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:normalize_raw_object_to_envelope",
+        "room_id": "augur/connectors",
+        "symbol_name": "normalize_raw_object_to_envelope",
+        "guard_kind": "jezz_callable"
+      },
+      {
         "breaker_id": "augur/connectors::cb:publish_dossier_to_capacities",
         "room_id": "augur/connectors",
         "symbol_name": "publish_dossier_to_capacities",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:read_ingest_range_from",
+        "room_id": "augur/connectors",
+        "symbol_name": "read_ingest_range_from",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:validate_and_quote_object_id",
+        "room_id": "augur/connectors",
+        "symbol_name": "validate_and_quote_object_id",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/connectors::cb:verify_space_response",
+        "room_id": "augur/connectors",
+        "symbol_name": "verify_space_response",
         "guard_kind": "jezz_callable"
       },
       {
@@ -1825,6 +2006,18 @@
         "guard_kind": "strict_schema"
       },
       {
+        "breaker_id": "augur/gateway::cb:BedrockPortOverrides",
+        "room_id": "augur/gateway",
+        "symbol_name": "BedrockPortOverrides",
+        "guard_kind": "strict_schema"
+      },
+      {
+        "breaker_id": "augur/gateway::cb:BedrockRuntimePorts",
+        "room_id": "augur/gateway",
+        "symbol_name": "BedrockRuntimePorts",
+        "guard_kind": "strict_schema"
+      },
+      {
         "breaker_id": "augur/gateway::cb:CliIngestReport",
         "room_id": "augur/gateway",
         "symbol_name": "CliIngestReport",
@@ -1864,6 +2057,18 @@
         "breaker_id": "augur/gateway::cb:main",
         "room_id": "augur/gateway",
         "symbol_name": "main",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/gateway::cb:resolve_bedrock_runtime_ports",
+        "room_id": "augur/gateway",
+        "symbol_name": "resolve_bedrock_runtime_ports",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "augur/gateway::cb:resolve_contained_manifest_path",
+        "room_id": "augur/gateway",
+        "symbol_name": "resolve_contained_manifest_path",
         "guard_kind": "jezz_callable"
       },
       {
@@ -2243,50 +2448,50 @@
     ],
     "invariant_pins": [],
     "redlines": [],
-    "netlist_digest": "sha256:d74083ceeef59907584ee849d1e6eed6e3f3686a220fa3ab6b46ce83ce7de7fa"
+    "netlist_digest": "sha256:c9c973393f533fce0b4e170033bc23e5e542e0fa7788008aec6d5309663fa08e"
   },
   "inspection_report": {
-    "permit_id": "PERMIT-AUGUR-V010",
+    "permit_id": "PERMIT-AUGUR-V020",
     "ruling": "approved",
     "auto_detected_triggers": [
-      "verification_suite",
       "constrained_domain",
-      "external_boundary",
-      "universal"
+      "verification_suite",
+      "universal",
+      "external_boundary"
     ],
     "effective_code_ids": [
-      "JBC-COG-004",
-      "JBC-OBS-003",
-      "JBC-OBS-002",
-      "JBC-FLT-002",
-      "JBC-COG-002",
-      "JBC-FLT-003",
-      "JBC-SEC-002",
-      "JBC-VRF-003",
-      "JBC-DBC-002",
-      "JBC-SEC-001",
-      "JBC-VRF-001",
-      "JBC-DBC-005",
-      "JBC-DBC-001",
-      "JBC-VRF-002",
-      "JBC-FLT-006",
-      "JBC-VRF-005",
-      "JBC-SEC-003",
-      "JBC-SEC-006",
-      "JBC-COG-005",
-      "JBC-OBS-001",
+      "JBC-COG-003",
+      "JBC-SEC-005",
       "JBC-DBC-003",
+      "JBC-OBS-001",
+      "JBC-DBC-005",
+      "JBC-VRF-003",
+      "JBC-VRF-006",
+      "JBC-SEC-002",
+      "JBC-DBC-002",
+      "JBC-COG-005",
+      "JBC-VRF-002",
+      "JBC-FLT-001",
+      "JBC-FLT-006",
+      "JBC-DBC-001",
+      "JBC-SEC-003",
+      "JBC-COG-006",
+      "JBC-COG-001",
+      "JBC-FLT-003",
+      "JBC-OBS-002",
+      "JBC-SEC-006",
       "JBC-VRF-004",
       "JBC-DBC-004",
       "JBC-FLT-004",
-      "JBC-COG-006",
       "JBC-SEC-004",
-      "JBC-COG-003",
-      "JBC-SEC-005",
-      "JBC-VRF-006",
-      "JBC-FLT-001",
-      "JBC-COG-001",
-      "JBC-FLT-005"
+      "JBC-VRF-001",
+      "JBC-FLT-005",
+      "JBC-OBS-003",
+      "JBC-SEC-001",
+      "JBC-COG-002",
+      "JBC-COG-004",
+      "JBC-FLT-002",
+      "JBC-VRF-005"
     ],
     "section_verdicts": [
       {
@@ -2294,230 +2499,230 @@
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via module_graph: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via module_graph: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via module_graph: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via module_graph: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-OBS-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-OBS-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-OBS-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via token_lexical: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via token_lexical: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via module_graph: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via module_graph: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via token_lexical: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via token_lexical: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via gate_attestation: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via gate_attestation: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 26 unit(s) via gate_attestation: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via gate_attestation: 0 violation(s), 0 waived."
       }
     ],
     "findings": []
   },
   "certificate": {
-    "permit_id": "PERMIT-AUGUR-V010",
+    "permit_id": "PERMIT-AUGUR-V020",
     "ruling": "approved",
     "cited_code_ids": [
       "JBC-COG-001",
@@ -2554,10 +2759,10 @@
       "JBC-VRF-006"
     ],
     "exercised_variance_ids": [],
-    "artifact_digest": "9705d9b2c0ac1429f46cffe3b48dda17b0c07999dde97eb5d7460fd2f1392549",
-    "blueprint_netlist_digest": "sha256:d74083ceeef59907584ee849d1e6eed6e3f3686a220fa3ab6b46ce83ce7de7fa",
-    "smt_proof_digest": "sha256:4b57fb31a5956e9dea45bf9dd8553e6dc315f9c0f9d8c6219d369b4c66b59902",
+    "artifact_digest": "88419b98517b946cd5512a09caa3c98b8c451b988a2e021495fe38c36b7e32bc",
+    "blueprint_netlist_digest": "sha256:c9c973393f533fce0b4e170033bc23e5e542e0fa7788008aec6d5309663fa08e",
+    "smt_proof_digest": "sha256:4611d3692a8f66d78619657cea94d20de9c28357a6a951ca053541849dba4bad",
     "proved_deductive_count": 11,
-    "inspector_seal": "sha256:bd11f23ce08da5ac4f355b0e5d25711c17538be64a5e9583218d820c1a4a875b"
+    "inspector_seal": "sha256:5aeea8a21e453c6428d7109f0713efc0111ac7b6eeadbad390268a29b1d0e6f9"
   }
 }

@@ -8,14 +8,23 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Sequence
+import tomllib
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
 import httpx
 import pytest
 from alloy.domain import ValidatedCoreEnvelope
-from bedrock.domain import CasConflictError, parse_credential_vault_uri
+from bedrock.aws import DynamoOperationalStateStore, S3ArtifactLake
+from bedrock.aws.dynamo_state import DynamoAttrValue, DynamoGetItemEnvelope, DynamoQueryEnvelope
+from bedrock.aws.s3_lake import S3GetObjectEnvelope, S3HeadObjectEnvelope
+from bedrock.domain import (
+    ArtifactLakePort,
+    CasConflictError,
+    SseAlgorithm,
+    parse_credential_vault_uri,
+)
 from bedrock.index import LanceHybridIndex
 from bedrock.local import LocalCasArtifactLake, LocalSqliteStateStore
 from hypothesis import given, settings
@@ -25,17 +34,22 @@ from jezz.codes import GateAttestation, GateKind
 from jezz.codes.polyglot_ir import InspectedUnit
 from jezz.guards import ContainedPath
 from jezz.secrets import EnvVarSecretProvider
+from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from pydantic import ValidationError
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+import augur.gateway.bedrock_runtime as runtime_mod
+import augur.gateway.cli as cli_mod
+import augur.gateway.mcp_server as mcp_mod
 import augur.gateway.sealer as sealer_mod
 from augur.connectors import CapacitiesConnector, CapacitiesConnectorConfig
 from augur.domain import (
     BoundConnectorCapability,
     ConnectorCapabilitySpec,
+    ConnectorPort,
     MutationPosture,
     SearchQuery,
     SearchResultItem,
@@ -45,36 +59,41 @@ from augur.gateway import (
     AugurMcpDependencies,
     atomic_write_contained_text,
     build_augur_mcp_server,
+    resolve_bedrock_runtime_ports,
     run_augur_cli,
     seal_augur_workspace,
 )
 from augur.kernel import HybridWebSearchAdapter
 
 _GW_ROUTES: Final[dict[tuple[str, str], dict[str, object]]] = {
-    ("GET", "/spaces"): {"spaces": [{"id": "space-gw", "title": "Gateway"}]},
-    ("POST", "/search"): {
+    ("GET", "/space"): {"id": "space-gw", "title": "Gateway"},
+    ("GET", "/space/structures"): {"structures": []},
+    ("POST", "/objects/search"): {
         "results": [
             {
                 "id": "obj-gw-1",
-                "spaceId": "space-gw",
-                "structureId": "page",
+                "structureId": "RootPage",
                 "title": "Gateway Research Note",
-                "snippet": "MCP posture notes.",
             }
         ]
     },
-    ("GET", "/objects"): {
-        "objects": [
+    ("GET", "/objects/time"): {
+        "results": [
             {
                 "id": "obj-gw-1",
-                "spaceId": "space-gw",
-                "structureId": "page",
+                "structureId": "RootPage",
                 "title": "Gateway Research Note",
-                "markdown": "MCP posture body.",
-                "lastUpdated": "2026-12-15T01:00:00.000Z",
             }
-        ]
+        ],
+        "nextCursor": None,
+        "hasMore": False,
     },
+    ("GET", "/object/markdown"): {
+        "id": "obj-gw-1",
+        "structureId": "RootPage",
+        "markdown": "# Gateway Research Note\n\nMCP posture body.",
+    },
+    ("POST", "/blocks/daily-note/append"): {"id": "draft-gw-500", "status": "appended"},
     ("POST", "/object/markdown"): {"id": "draft-gw-500", "status": "created"},
 }
 
@@ -313,10 +332,11 @@ async def test_augur_cli_dry_run_and_mcp_posture(tmp_path: Path) -> None:
             deps,
         )
         assert app_payload["dry_run"] is False
+        assert app_payload["target_mode"] == "daily_note_append"
         receipt_map = app_payload["receipt"]
         assert isinstance(receipt_map, dict)
         assert receipt_map["remote_object_id"] == "draft-gw-500"
-        assert ("POST", "/object/markdown") in recorded
+        assert ("POST", "/blocks/daily-note/append") in recorded
 
         ing_payload = _invoke_cli_json(
             ("ingest", "--connector", "capacities", "--limit", "5"),
@@ -823,3 +843,458 @@ async def test_mcp_empty_httpx_and_runtime_errors_render_class_names(tmp_path: P
                 "augur_research",
                 {"query": "https://docs.example.org/timeout-target"},
             )
+
+
+class _MockAwsClientError(RuntimeError):
+    """Typed AWS ClientError double implementing ``response`` mapping without ignores."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.response: dict[str, dict[str, str]] = {"Error": {"Code": code}}
+
+
+class _InMemoryS3Client:
+    """Minimal boto3 S3 double satisfying S3ArtifactLake for hermetic s3:// tests."""
+
+    def __init__(self) -> None:
+        self._objects: dict[tuple[str, str], tuple[bytes, str, str, dict[str, str]]] = {}
+
+    def put_object(self, **kwargs: object) -> dict[str, str]:
+        bucket = str(kwargs["Bucket"])
+        key = str(kwargs["Key"])
+        body = kwargs["Body"]
+        assert isinstance(body, bytes)
+        ctype = str(kwargs.get("ContentType", "application/octet-stream"))
+        chk = str(kwargs.get("ChecksumSHA256", ""))
+        raw_meta = kwargs.get("Metadata")
+        meta = {str(k): str(v) for k, v in raw_meta.items()} if isinstance(raw_meta, dict) else {}
+        self._objects[(bucket, key)] = (body, ctype, chk, meta)
+        return {"ETag": "mock-etag"}
+
+    def head_object(self, *, Bucket: str, Key: str) -> S3HeadObjectEnvelope:
+        entry = self._objects.get((Bucket, Key))
+        if entry is None:
+            raise _MockAwsClientError("NoSuchKey")
+        body, ctype, chk, meta = entry
+        return {
+            "ContentLength": len(body),
+            "ContentType": ctype,
+            "ChecksumSHA256": chk,
+            "Metadata": meta,
+        }
+
+    def get_object(self, *, Bucket: str, Key: str) -> S3GetObjectEnvelope:
+        entry = self._objects.get((Bucket, Key))
+        if entry is None:
+            raise _MockAwsClientError("NoSuchKey")
+        body, ctype, chk, meta = entry
+        return {
+            "Body": io.BytesIO(body),
+            "ContentLength": len(body),
+            "ContentType": ctype,
+            "ChecksumSHA256": chk,
+            "Metadata": meta,
+        }
+
+
+class _InMemoryDynamoClient:
+    """Minimal boto3 DynamoDB double satisfying DynamoOperationalStateStore for CAS tests."""
+
+    def __init__(self) -> None:
+        self._items: dict[tuple[str, str, str], dict[str, DynamoAttrValue]] = {}
+
+    def get_item(
+        self,
+        *,
+        TableName: str,
+        Key: Mapping[str, DynamoAttrValue],
+        ConsistentRead: bool = True,
+    ) -> DynamoGetItemEnvelope:
+        _ = ConsistentRead
+        pk = str(Key["pk"].get("S", ""))
+        sk = str(Key["sk"].get("S", ""))
+        item = self._items.get((TableName, pk, sk))
+        return {"Item": item} if item is not None else {}
+
+    def put_item(
+        self,
+        *,
+        TableName: str,
+        Item: Mapping[str, DynamoAttrValue],
+        ConditionExpression: str,
+        ExpressionAttributeNames: Mapping[str, str] | None = None,
+        ExpressionAttributeValues: Mapping[str, DynamoAttrValue] | None = None,
+    ) -> dict[str, str]:
+        _ = ExpressionAttributeNames
+        pk = str(Item["pk"].get("S", ""))
+        sk = str(Item["sk"].get("S", ""))
+        existing = self._items.get((TableName, pk, sk))
+        if "attribute_not_exists" in ConditionExpression and existing is not None:
+            raise _MockAwsClientError("ConditionalCheckFailedException")
+        if "attribute_exists" in ConditionExpression:
+            expected_n = (
+                str(ExpressionAttributeValues[":expected_ver"].get("N", ""))
+                if ExpressionAttributeValues is not None
+                else ""
+            )
+            if existing is None or str(existing["version"].get("N", "")) != expected_n:
+                raise _MockAwsClientError("ConditionalCheckFailedException")
+        self._items[(TableName, pk, sk)] = dict(Item)
+        return {"status": "ok"}
+
+    def query(
+        self,
+        *,
+        TableName: str,
+        KeyConditionExpression: str,
+        ExpressionAttributeValues: Mapping[str, DynamoAttrValue],
+        ScanIndexForward: bool = True,
+        Limit: int = 100,
+    ) -> DynamoQueryEnvelope:
+        _ = (KeyConditionExpression, ScanIndexForward)
+        pk = str(ExpressionAttributeValues[":pk"].get("S", ""))
+        sk_prefix = str(ExpressionAttributeValues[":sk_prefix"].get("S", ""))
+        matched = [
+            item
+            for (t_name, row_pk, row_sk), item in sorted(self._items.items())
+            if t_name == TableName and row_pk == pk and row_sk.startswith(sk_prefix)
+        ]
+        return {"Items": matched[:Limit]}
+
+
+def _write_sample_bedrock_manifest(target_path: Path) -> Path:
+    manifest_toml = "\n".join(
+        (
+            'schema_version = "1.0"',
+            'aws_region = "us-west-2"',
+            "timeout_sec = 20",
+            "",
+            "[lake]",
+            'bucket_name = "augur-unit-test-lake"',
+            'key_prefix = "augur-cas"',
+            "enforce_public_access_block = true",
+            "enforce_versioning = true",
+            'sse_algorithm = "AES256"',
+            "",
+            "[state]",
+            'table_name = "augur-unit-state"',
+            'billing_mode = "PAY_PER_REQUEST"',
+            "deletion_protection = true",
+            "",
+            "[index]",
+            'storage_uri = "s3://augur-unit-test-lake/lancedb"',
+            'table_name = "augur_passages"',
+            "",
+        )
+    )
+    target_path.write_text(manifest_toml, encoding="utf-8")
+    return target_path
+
+
+def _install_mock_aws_runtime(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[
+    S3ArtifactLake,
+    LanceHybridIndex,
+    DynamoOperationalStateStore,
+    list[tuple[object, str]],
+]:
+    s3_mock = _InMemoryS3Client()
+    dyn_mock = _InMemoryDynamoClient()
+    s3_lake = S3ArtifactLake(
+        "augur-unit-test-lake",
+        key_prefix="augur-cas",
+        region_name="us-west-2",
+        timeout_sec=20,
+        client=s3_mock,
+    )
+    s3_index = LanceHybridIndex(
+        ContainedPath.from_parts(tmp_path, "s3_lance"),
+        table_name="augur_passages",
+        artifact_lake=s3_lake,
+    )
+    dyn_store = DynamoOperationalStateStore(
+        "augur-unit-state",
+        region_name="us-west-2",
+        timeout_sec=20,
+        client=dyn_mock,
+    )
+    recorded_lance: list[tuple[object, str]] = []
+
+    def _s3_factory(
+        bucket_name: str,
+        *,
+        key_prefix: str = "bedrock",
+        region_name: str = "us-east-1",
+        timeout_sec: int = 15,
+        sse_algorithm: SseAlgorithm = "AES256",
+    ) -> S3ArtifactLake:
+        _ = (bucket_name, key_prefix, region_name, timeout_sec, sse_algorithm)
+        return s3_lake
+
+    def _dyn_factory(
+        table_name: str,
+        *,
+        region_name: str = "us-east-1",
+        timeout_sec: int = 15,
+    ) -> DynamoOperationalStateStore:
+        _ = (table_name, region_name, timeout_sec)
+        return dyn_store
+
+    def _lance_factory(
+        storage_target: ContainedPath | str,
+        *,
+        table_name: str = "passages",
+        artifact_lake: ArtifactLakePort | None = None,
+    ) -> LanceHybridIndex:
+        _ = artifact_lake
+        recorded_lance.append((storage_target, table_name))
+        return s3_index
+
+    monkeypatch.setattr(runtime_mod, "S3ArtifactLake", _s3_factory)
+    monkeypatch.setattr(runtime_mod, "DynamoOperationalStateStore", _dyn_factory)
+    monkeypatch.setattr(runtime_mod, "LanceHybridIndex", _lance_factory)
+    return s3_lake, s3_index, dyn_store, recorded_lance
+
+
+def test_resolve_bedrock_runtime_ports_local_aws_and_containment(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """resolve_bedrock_runtime_ports binds local defaults, AWS manifest ports, and rejects '..'."""
+    local_ports = resolve_bedrock_runtime_ports(tmp_path)
+    assert isinstance(local_ports.artifact_lake, LocalCasArtifactLake)
+    assert isinstance(local_ports.hybrid_index, LanceHybridIndex)
+    assert isinstance(local_ports.state_store, LocalSqliteStateStore)
+    assert local_ports.is_aws_backed is False
+
+    _write_sample_bedrock_manifest(tmp_path / "bedrock.toml")
+    abs_dir = tmp_path / "operator_cfg"
+    abs_dir.mkdir()
+    manifest_abs = _write_sample_bedrock_manifest(abs_dir / "prod_bedrock.toml")
+    _, _, _, recorded_lance = _install_mock_aws_runtime(tmp_path, monkeypatch)
+
+    aws_rel_ports = resolve_bedrock_runtime_ports(tmp_path, manifest_path="bedrock.toml")
+    assert isinstance(aws_rel_ports.artifact_lake, S3ArtifactLake)
+    assert isinstance(aws_rel_ports.state_store, DynamoOperationalStateStore)
+    assert aws_rel_ports.is_aws_backed is True
+    assert recorded_lance[-1] == ("s3://augur-unit-test-lake/lancedb", "augur_passages")
+
+    aws_abs_ports = resolve_bedrock_runtime_ports(tmp_path, manifest_path=str(manifest_abs))
+    assert aws_abs_ports.is_aws_backed is True
+
+    with pytest.raises(ValueError, match=r"traversal|escapes"):
+        resolve_bedrock_runtime_ports(tmp_path, manifest_path="../escape.toml")
+    with pytest.raises(ValueError, match="traversal"):
+        resolve_bedrock_runtime_ports(tmp_path, manifest_path=f"{abs_dir}/../bedrock.toml")
+
+
+async def test_aws_manifest_s3_provenance_closure_and_cli_flags(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CLI supports --bedrock-manifest (s3:// closure), publish flags, and ingest --persist."""
+    _write_sample_bedrock_manifest(tmp_path / "bedrock.toml")
+    _, s3_index, dyn_store, _ = _install_mock_aws_runtime(tmp_path, monkeypatch)
+
+    recorded: list[tuple[str, str]] = []
+    async with httpx.AsyncClient(transport=_build_gateway_http_transport(recorded)) as client:
+        base_deps, _ = _assemble_cli_deps(tmp_path, client)
+        synth_model, fals_model = _build_synth_and_falsifier(s3_index)
+        aws_deps = AugurCliDependencies(
+            search_provider=base_deps.search_provider,
+            secret_provider=base_deps.secret_provider,
+            http_client=client,
+            synthesizer_model_override=synth_model,
+            falsifier_model_override=fals_model,
+        )
+
+        res_payload = _invoke_cli_json(
+            (
+                "research",
+                "--query",
+                "quantum provenance",
+                "--bedrock-manifest",
+                "bedrock.toml",
+                "--output",
+                "dossiers/s3_res.json",
+            ),
+            tmp_path,
+            aws_deps,
+        )
+        artifacts = res_payload["archived_artifacts"]
+        assert isinstance(artifacts, list) and len(artifacts) == 1
+        assert str(artifacts[0]["artifact_uri"]).startswith("s3://augur-unit-test-lake/")
+
+        bad_md_out, bad_md_err = io.StringIO(), io.StringIO()
+        rc_missing_struct = run_augur_cli(
+            (
+                "publish",
+                "--dossier",
+                "dossiers/s3_res.json",
+                "--space-id",
+                "space-gw",
+                "--mode",
+                "markdown_object",
+                "--bedrock-manifest",
+                "bedrock.toml",
+                "--apply",
+            ),
+            stdout=bad_md_out,
+            stderr=bad_md_err,
+            workspace_root=tmp_path,
+            deps=aws_deps,
+        )
+        assert rc_missing_struct == 1
+        assert "structure_id" in bad_md_err.getvalue()
+
+        pub_daily = _invoke_cli_json(
+            (
+                "publish",
+                "--dossier",
+                "dossiers/s3_res.json",
+                "--space-id",
+                "space-gw",
+                "--date",
+                "2026-12-24",
+                "--api-version",
+                "1.0.0",
+                "--bedrock-manifest",
+                "bedrock.toml",
+                "--apply",
+            ),
+            tmp_path,
+            aws_deps,
+        )
+        assert pub_daily["target_mode"] == "daily_note_append"
+        assert ("POST", "/blocks/daily-note/append") in recorded
+
+        pub_md = _invoke_cli_json(
+            (
+                "publish",
+                "--dossier",
+                "dossiers/s3_res.json",
+                "--space-id",
+                "space-gw",
+                "--mode",
+                "markdown_object",
+                "--structure-id",
+                "RootPage",
+                "--api-version",
+                "1.0.0",
+                "--bedrock-manifest",
+                "bedrock.toml",
+                "--apply",
+            ),
+            tmp_path,
+            aws_deps,
+        )
+        assert pub_md["dry_run"] is False
+        assert ("POST", "/object/markdown") in recorded
+        assert len(dyn_store.list_namespace_keys("capacities_v2_draft_watermarks")) == 2
+
+        ing_persist = _invoke_cli_json(
+            (
+                "ingest",
+                "--connector",
+                "capacities",
+                "--space-id",
+                "space-gw",
+                "--bedrock-manifest",
+                "bedrock.toml",
+                "--persist",
+            ),
+            tmp_path,
+            aws_deps,
+        )
+        persisted_uri = ing_persist.get("persisted_artifact_uri")
+        assert isinstance(persisted_uri, str)
+        assert persisted_uri.startswith("s3://augur-unit-test-lake/")
+        wm = dyn_store.get_state("capacities_v2_ingest_watermarks", "space-gw")
+        assert wm is not None and wm.spill_artifact_uri == persisted_uri
+
+
+async def test_cli_mcp_capacities_flags_and_version_0_2_0(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """augur mcp wires --space-id/--bedrock-manifest under read_only|draft_only; version 0.2.0."""
+    _write_sample_bedrock_manifest(tmp_path / "bedrock.toml")
+    _ = _install_mock_aws_runtime(tmp_path, monkeypatch)
+    captured_servers: list[MCPServer[object]] = []
+    captured_manifests: list[str | None] = []
+
+    def _capture_mcp_stdio(
+        workspace_root: Path | None = None,
+        *,
+        connectors: Sequence[ConnectorPort] = (),
+        session_ceiling: MutationPosture = MutationPosture.DRAFT_ONLY,
+        runtime_deps: AugurMcpDependencies | None = None,
+        bedrock_manifest: str | None = None,
+    ) -> None:
+        server = build_augur_mcp_server(
+            workspace_root,
+            connectors=connectors,
+            session_ceiling=session_ceiling,
+            runtime_deps=runtime_deps,
+            bedrock_manifest=bedrock_manifest,
+        )
+        captured_manifests.append(bedrock_manifest)
+        captured_servers.append(server)
+
+    monkeypatch.setattr(cli_mod, "run_augur_mcp_stdio", _capture_mcp_stdio)
+    recorded: list[tuple[str, str]] = []
+    async with httpx.AsyncClient(transport=_build_gateway_http_transport(recorded)) as client:
+        base_deps, _ = _assemble_cli_deps(tmp_path, client)
+        mcp_cli_deps = AugurCliDependencies(
+            search_provider=base_deps.search_provider,
+            secret_provider=base_deps.secret_provider,
+            http_client=client,
+        )
+
+        for posture, expect_draft in (("draft_only", True), ("read_only", False)):
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            rc = run_augur_cli(
+                (
+                    "mcp",
+                    "--space-id",
+                    "space-gw",
+                    "--credential-uri",
+                    "env://CAPACITIES_API_TOKEN",
+                    "--structure-id",
+                    "RootPage",
+                    "--api-version",
+                    "1.0.0",
+                    "--bedrock-manifest",
+                    "bedrock.toml",
+                    "--posture",
+                    posture,
+                ),
+                stdout=out_buf,
+                stderr=err_buf,
+                workspace_root=tmp_path,
+                deps=mcp_cli_deps,
+            )
+            assert rc == 0 and err_buf.getvalue() == ""
+            tools = {t.name for t in await captured_servers[-1].list_tools()}
+            assert "capacities_list_spaces" in tools
+            assert "capacities_list_structures" in tools
+            assert ("capacities_publish_draft" in tools) is expect_draft
+            assert "capacities_patch_object" not in tools
+
+        bad_out, bad_err = io.StringIO(), io.StringIO()
+        rc_escape = run_augur_cli(
+            ("mcp", "--bedrock-manifest", "../escape.toml"),
+            stdout=bad_out,
+            stderr=bad_err,
+            workspace_root=tmp_path,
+            deps=mcp_cli_deps,
+        )
+        assert rc_escape == 1 and "traversal" in bad_err.getvalue()
+
+    assert captured_manifests == ["bedrock.toml", "bedrock.toml"]
+    assert mcp_mod._SERVER_VERSION == "0.2.0"
+    repo_root = Path(__file__).resolve().parents[1]
+    pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["version"] == "0.2.0"

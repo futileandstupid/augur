@@ -317,6 +317,21 @@
       "contract_symbols": [
         "test_seal_augur_workspace_writes_blueprint_and_dossier_atomically"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
+      "title": "Issue #16 — BedrockManifest AWS Gateway Wiring, MCP Connector Flags, and v0.2.0 Seal",
+      "artifact_digest": "f9641fb968f7f2a2f40d0ddaaad09ec943a07e3c0e797b325bcefc879f748e83",
+      "invariants": [
+        "INV-026 (augur.gateway.mcp_server.build_augur_mcp_server): Gateway runtime port resolution resolves optional --bedrock-manifest via ContainedPath, preserves local .augur defaults when omitted, and binds S3ArtifactLake, LanceHybridIndex, and DynamoOperationalStateStore when supplied while maintaining EpistemicDossier ProvenanceSpan closure across s3:// and cas:// URIs.",
+        "INV-027 (augur.gateway.cli.run_augur_cli): augur publish defaults --mode to daily_note_append with --structure-id, --date, and --api-version flags, augur mcp binds CapacitiesConnector under read_only or draft_only posture when --space-id is supplied with zero GATED_WRITE tools exposed, and augur ingest --persist archives RFC 8785 JCS batches to ArtifactLakePort while advancing monotonic ingestion watermarks in OperationalStatePort."
+      ],
+      "contract_symbols": [
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "augur.gateway.sealer.seal_augur_workspace",
+        "test_augur_cli_dry_run_and_mcp_posture"
+      ]
     }
   ],
   "architectural_notes": [],
