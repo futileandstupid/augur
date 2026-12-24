@@ -5,12 +5,14 @@ import asyncio
 import concurrent.futures
 import io
 import sys
+import time
 from collections.abc import Coroutine, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Final
 
 import httpx
-from alloy.domain import ValidatedCoreEnvelope
+from alloy.domain import UtcIsoTimestampStr, ValidatedCoreEnvelope, encode_jcs_arbitrary
 from bedrock.domain import (
     ArtifactLakePort,
     CasConflictError,
@@ -18,8 +20,6 @@ from bedrock.domain import (
     OperationalStatePort,
     parse_credential_vault_uri,
 )
-from bedrock.index import LanceHybridIndex
-from bedrock.local import LocalCasArtifactLake, LocalSqliteStateStore
 from jezz.agents.providers import GuardedProviderModel
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
@@ -38,6 +38,8 @@ from jezz.secrets import GuardedSecretProvider
 from pydantic import BaseModel, Field, ValidationError
 
 from augur.connectors import (
+    DEFAULT_CAPACITIES_API_VERSION,
+    INGEST_WATERMARK_NAMESPACE,
     CapacitiesConnector,
     CapacitiesConnectorConfig,
     CapacitiesDraftMode,
@@ -45,6 +47,12 @@ from augur.connectors import (
     publish_dossier_to_capacities,
 )
 from augur.domain import ConnectorPort, EpistemicDossier, MutationPosture, SearchProviderPort
+from augur.gateway.bedrock_runtime import (
+    BedrockPortOverrides,
+    BedrockRuntimePorts,
+    resolve_bedrock_runtime_ports,
+    resolve_contained_manifest_path,
+)
 from augur.gateway.mcp_server import AugurMcpDependencies, run_augur_mcp_stdio
 from augur.gateway.sealer import (
     GuardedGateRunner,
@@ -101,6 +109,17 @@ class CliIngestReport(BaseModel):
         WIRE_TUPLE_VALIDATOR,
         Field(max_length=500),
     ] = ()
+    persisted_artifact_uri: ShortText | None = None
+
+
+class _PersistedIngestWatermark(BaseModel):
+    """Typed operational watermark record for Plane A ``--persist`` lake archival."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    connector_id: IdentifierStr
+    envelopes_ingested: NonNegativeInt
+    last_updated_from: UtcIsoTimestampStr
 
 
 class CliPublishReport(BaseModel):
@@ -167,6 +186,7 @@ def _add_research_and_ingest_parsers(
     p_res.add_argument("--max-sources", dest="max_sources", type=int, default=5)
     p_res.add_argument("--agent-timeout-sec", dest="agent_timeout_sec", type=int, default=120)
     p_res.add_argument("--output", dest="output_rel", default=None)
+    p_res.add_argument("--bedrock-manifest", dest="bedrock_manifest", default=None)
 
     p_ing = sub.add_parser("ingest", help="Execute Plane A connector ingestion into Alloy Core.")
     p_ing.add_argument("--connector", dest="connector_id", default="capacities")
@@ -177,6 +197,10 @@ def _add_research_and_ingest_parsers(
         dest="credential_uri",
         default="env://CAPACITIES_API_TOKEN",
     )
+    p_ing.add_argument("--structure-id", dest="structure_id", default=None)
+    p_ing.add_argument("--api-version", dest="api_version", default=DEFAULT_CAPACITIES_API_VERSION)
+    p_ing.add_argument("--bedrock-manifest", dest="bedrock_manifest", default=None)
+    p_ing.add_argument("--persist", action="store_true", default=False)
 
 
 def _add_publish_mcp_seal_parsers(
@@ -194,8 +218,12 @@ def _add_publish_mcp_seal_parsers(
         "--mode",
         dest="target_mode",
         choices=("markdown_object", "daily_note_append"),
-        default="markdown_object",
+        default="daily_note_append",
     )
+    p_pub.add_argument("--structure-id", dest="structure_id", default=None)
+    p_pub.add_argument("--date", dest="target_date", default=None)
+    p_pub.add_argument("--api-version", dest="api_version", default=DEFAULT_CAPACITIES_API_VERSION)
+    p_pub.add_argument("--bedrock-manifest", dest="bedrock_manifest", default=None)
     p_pub.add_argument("--apply", action="store_true", default=False)
 
     p_mcp = sub.add_parser("mcp", help="Run stdio MCP server (Antigravity & Proton Lumo).")
@@ -206,6 +234,15 @@ def _add_publish_mcp_seal_parsers(
         choices=("read_only", "draft_only"),
         default="draft_only",
     )
+    p_mcp.add_argument("--space-id", dest="space_id", default=None)
+    p_mcp.add_argument(
+        "--credential-uri",
+        dest="credential_uri",
+        default="env://CAPACITIES_API_TOKEN",
+    )
+    p_mcp.add_argument("--structure-id", dest="structure_id", default=None)
+    p_mcp.add_argument("--api-version", dest="api_version", default=DEFAULT_CAPACITIES_API_VERSION)
+    p_mcp.add_argument("--bedrock-manifest", dest="bedrock_manifest", default=None)
 
     p_seal = sub.add_parser("seal", help="Atomically extract blueprint.json and seal dossier.json.")
     p_seal.add_argument("--charter", default=".jezz/charter.json")
@@ -229,22 +266,47 @@ def _resolve_coro_timeout(deps: AugurCliDependencies | None) -> float:
     return deps.cli_timeout_sec if deps is not None else _CLI_CORO_TIMEOUT_SEC
 
 
+def _resolve_ports_for_cli(
+    args: argparse.Namespace,
+    root: Path,
+    deps: AugurCliDependencies | None,
+) -> BedrockRuntimePorts:
+    overrides = BedrockPortOverrides(
+        artifact_lake=(deps.artifact_lake if deps is not None else None),
+        hybrid_index=(deps.hybrid_index if deps is not None else None),
+        state_store=(deps.state_store if deps is not None else None),
+    )
+    raw_manifest = getattr(args, "bedrock_manifest", None)
+    manifest_arg = str(raw_manifest) if raw_manifest is not None else None
+    return resolve_bedrock_runtime_ports(root, manifest_path=manifest_arg, overrides=overrides)
+
+
+def _build_capacities_connector(
+    args: argparse.Namespace,
+    state_store: OperationalStatePort,
+    deps: AugurCliDependencies | None,
+) -> CapacitiesConnector:
+    cfg = CapacitiesConnectorConfig(
+        space_id=str(args.space_id),
+        credential_ref=parse_credential_vault_uri(str(args.credential_uri)),
+        api_version=str(args.api_version),
+        default_structure_id=(str(args.structure_id) if args.structure_id is not None else None),
+    )
+    return CapacitiesConnector(
+        cfg,
+        state_store=state_store,
+        secret_provider=(deps.secret_provider if deps is not None else None),
+        http_client=(deps.http_client if deps is not None else None),
+    )
+
+
 def _handle_research(
     args: argparse.Namespace,
     root: Path,
     deps: AugurCliDependencies | None,
     stdout: io.TextIOBase,
 ) -> int:
-    lake: ArtifactLakePort = (
-        deps.artifact_lake
-        if (deps is not None and deps.artifact_lake is not None)
-        else LocalCasArtifactLake(ContainedPath.from_parts(root, ".augur/lake"))
-    )
-    index: HybridIndexPort = (
-        deps.hybrid_index
-        if (deps is not None and deps.hybrid_index is not None)
-        else LanceHybridIndex(ContainedPath.from_parts(root, ".augur/lance"), artifact_lake=lake)
-    )
+    ports = _resolve_ports_for_cli(args, root, deps)
     search: SearchProviderPort = (
         deps.search_provider
         if (deps is not None and deps.search_provider is not None)
@@ -262,8 +324,8 @@ def _handle_research(
         run_epistemic_research(
             cfg,
             search_provider=search,
-            artifact_lake=lake,
-            hybrid_index=index,
+            artifact_lake=ports.artifact_lake,
+            hybrid_index=ports.hybrid_index,
             synthesizer_runtime_model=(
                 deps.synthesizer_model_override if deps is not None else None
             ),
@@ -283,6 +345,7 @@ def _resolve_cli_connector(
     args: argparse.Namespace,
     root: Path,
     deps: AugurCliDependencies | None,
+    ports: BedrockRuntimePorts | None,
 ) -> ConnectorPort:
     target_id = str(args.connector_id)
     if deps is not None:
@@ -290,23 +353,63 @@ def _resolve_cli_connector(
             if candidate.connector_id == target_id:
                 return candidate
     if target_id == "capacities" and args.space_id is not None:
-        store: OperationalStatePort = (
-            deps.state_store
-            if (deps is not None and deps.state_store is not None)
-            else LocalSqliteStateStore(ContainedPath.from_parts(root, ".augur/state.db"))
-        )
-        cfg = CapacitiesConnectorConfig(
-            space_id=str(args.space_id),
-            credential_ref=parse_credential_vault_uri(str(args.credential_uri)),
-        )
-        return CapacitiesConnector(
-            cfg,
-            state_store=store,
-            secret_provider=(deps.secret_provider if deps is not None else None),
-            http_client=(deps.http_client if deps is not None else None),
-        )
+        active_ports = ports if ports is not None else _resolve_ports_for_cli(args, root, deps)
+        return _build_capacities_connector(args, active_ports.state_store, deps)
     msg = f"Connector '{target_id}' is not registered (supply --space-id for capacities)."
     raise ValueError(msg)
+
+
+def _extract_prior_cursor(raw_bytes: bytes) -> str | None:
+    try:
+        parsed = _PersistedIngestWatermark.model_validate_json(raw_bytes)
+    except ValidationError:
+        return None
+    return parsed.last_updated_from
+
+
+def _persist_ingest_batch(
+    envelopes: tuple[ValidatedCoreEnvelope, ...],
+    connector: ConnectorPort,
+    space_id_arg: str | None,
+    ports: BedrockRuntimePorts,
+) -> ShortText:
+    batch_jcs = encode_jcs_arbitrary([env.model_dump(mode="json") for env in envelopes])
+    receipt = ports.artifact_lake.put_blob(
+        batch_jcs.encode("utf-8"),
+        media_type="application/json",
+    )
+    watermark_key = (
+        space_id_arg.strip()
+        if (space_id_arg is not None and space_id_arg.strip())
+        else connector.connector_id
+    )
+    existing = ports.state_store.get_state(INGEST_WATERMARK_NAMESPACE, watermark_key)
+    expected_version = existing.version if existing is not None else 0
+    candidate_cursor = (
+        max(env.core_event.source_event_at for env in envelopes)
+        if envelopes
+        else datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    )
+    prior_cursor = _extract_prior_cursor(existing.payload_bytes) if existing is not None else None
+    next_cursor = (
+        max(prior_cursor, candidate_cursor) if prior_cursor is not None else candidate_cursor
+    )
+    wm = _PersistedIngestWatermark(
+        connector_id=connector.connector_id,
+        envelopes_ingested=len(envelopes),
+        last_updated_from=next_cursor,
+    )
+    wm_jcs = encode_jcs_arbitrary(wm.model_dump(mode="json"))
+    now_ms = max(0, int(time.time() * 1000))
+    ports.state_store.put_state_cas(
+        INGEST_WATERMARK_NAMESPACE,
+        watermark_key,
+        wm_jcs.encode("utf-8"),
+        expected_version=expected_version,
+        updated_at_epoch_ms=now_ms,
+        spill_artifact_uri=receipt.artifact_uri,
+    )
+    return receipt.artifact_uri
 
 
 def _handle_ingest(
@@ -315,15 +418,23 @@ def _handle_ingest(
     deps: AugurCliDependencies | None,
     stdout: io.TextIOBase,
 ) -> int:
-    connector = _resolve_cli_connector(args, root, deps)
+    should_persist = bool(args.persist)
+    ports = _resolve_ports_for_cli(args, root, deps) if should_persist else None
+    connector = _resolve_cli_connector(args, root, deps, ports)
     envelopes = _run_coro_sync(
         connector.ingest_batch(limit=int(args.limit)),
         timeout_sec=_resolve_coro_timeout(deps),
     )
+    persisted_uri: ShortText | None = None
+    if should_persist:
+        active_ports = ports if ports is not None else _resolve_ports_for_cli(args, root, deps)
+        raw_space = str(args.space_id) if args.space_id is not None else None
+        persisted_uri = _persist_ingest_batch(envelopes, connector, raw_space, active_ports)
     report = CliIngestReport(
         connector_id=connector.connector_id,
         envelopes_ingested=len(envelopes),
         envelopes=envelopes,
+        persisted_artifact_uri=persisted_uri,
     )
     _emit(stdout, report.model_dump_json(indent=2))
     return 0
@@ -337,13 +448,19 @@ def _handle_publish(
 ) -> int:
     dossier_cp = ContainedPath.from_parts(root, str(args.dossier_rel))
     dossier = EpistemicDossier.model_validate_json(read_bounded_text(dossier_cp))
+    structure_arg = str(args.structure_id) if args.structure_id is not None else None
+    target_date_arg = str(args.target_date) if args.target_date is not None else None
     cfg = CapacitiesConnectorConfig(
         space_id=str(args.space_id),
         credential_ref=parse_credential_vault_uri(str(args.credential_uri)),
+        api_version=str(args.api_version),
+        default_structure_id=structure_arg,
     )
     mode = CapacitiesDraftMode(str(args.target_mode))
     preview_title = f"[Augur Draft] {dossier.query[:96]}"
     if not bool(args.apply):
+        if args.bedrock_manifest is not None:
+            _ = resolve_contained_manifest_path(root, str(args.bedrock_manifest))
         dry_report = CliPublishReport(
             dry_run=True,
             dossier_id=dossier.dossier_id,
@@ -356,18 +473,16 @@ def _handle_publish(
         _emit(stdout, dry_report.model_dump_json(indent=2))
         return 0
 
-    store: OperationalStatePort = (
-        deps.state_store
-        if (deps is not None and deps.state_store is not None)
-        else LocalSqliteStateStore(ContainedPath.from_parts(root, ".augur/state.db"))
-    )
+    ports = _resolve_ports_for_cli(args, root, deps)
     receipt = _run_coro_sync(
         publish_dossier_to_capacities(
             dossier,
             cfg,
-            state_store=store,
+            state_store=ports.state_store,
             secret_provider=(deps.secret_provider if deps is not None else None),
             target_mode=mode,
+            structure_id=structure_arg,
+            target_date=target_date_arg,
             http_client=(deps.http_client if deps is not None else None),
         ),
         timeout_sec=_resolve_coro_timeout(deps),
@@ -385,6 +500,42 @@ def _handle_publish(
     return 0
 
 
+def _handle_mcp(
+    args: argparse.Namespace,
+    root: Path,
+    deps: AugurCliDependencies | None,
+) -> int:
+    mcp_root = (
+        ContainedPath.from_parts(root, args.mcp_root).resolved_path
+        if args.mcp_root is not None
+        else root
+    )
+    mcp_deps = (
+        AugurMcpDependencies(
+            search_provider=deps.search_provider,
+            artifact_lake=deps.artifact_lake,
+            hybrid_index=deps.hybrid_index,
+            synthesizer_model_override=deps.synthesizer_model_override,
+            falsifier_model_override=deps.falsifier_model_override,
+        )
+        if deps is not None
+        else None
+    )
+    connectors: list[ConnectorPort] = list(deps.connectors) if deps is not None else []
+    if args.space_id is not None and not any(c.connector_id == "capacities" for c in connectors):
+        ports = _resolve_ports_for_cli(args, mcp_root, deps)
+        connectors.append(_build_capacities_connector(args, ports.state_store, deps))
+    manifest_arg = str(args.bedrock_manifest) if args.bedrock_manifest is not None else None
+    run_augur_mcp_stdio(
+        workspace_root=mcp_root,
+        connectors=tuple(connectors),
+        session_ceiling=MutationPosture(str(args.posture)),
+        runtime_deps=mcp_deps,
+        bedrock_manifest=manifest_arg,
+    )
+    return 0
+
+
 def _dispatch_cli(
     args: argparse.Namespace,
     root: Path,
@@ -398,29 +549,7 @@ def _dispatch_cli(
     if args.command == "publish":
         return _handle_publish(args, root, deps, stdout)
     if args.command == "mcp":
-        mcp_root = (
-            ContainedPath.from_parts(root, args.mcp_root).resolved_path
-            if args.mcp_root is not None
-            else root
-        )
-        mcp_deps = (
-            AugurMcpDependencies(
-                search_provider=deps.search_provider,
-                artifact_lake=deps.artifact_lake,
-                hybrid_index=deps.hybrid_index,
-                synthesizer_model_override=deps.synthesizer_model_override,
-                falsifier_model_override=deps.falsifier_model_override,
-            )
-            if deps is not None
-            else None
-        )
-        run_augur_mcp_stdio(
-            workspace_root=mcp_root,
-            connectors=(deps.connectors if deps is not None else ()),
-            session_ceiling=MutationPosture(str(args.posture)),
-            runtime_deps=mcp_deps,
-        )
-        return 0
+        return _handle_mcp(args, root, deps)
     audit = seal_augur_workspace(
         root,
         output_dir=args.output_dir,

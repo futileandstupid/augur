@@ -22,10 +22,10 @@
       "member_id": ".",
       "language": "python",
       "wall_rating": "compartment_wall",
-      "module_count": 2,
+      "module_count": 3,
       "max_modules": 35,
-      "public_symbol_count": 11,
-      "breaker_count": 3,
+      "public_symbol_count": 28,
+      "breaker_count": 17,
       "topological_rank": 1,
       "redline_status": "existing"
     },
@@ -48,10 +48,10 @@
       "member_id": ".",
       "language": "python",
       "wall_rating": "compartment_wall",
-      "module_count": 4,
+      "module_count": 5,
       "max_modules": 35,
-      "public_symbol_count": 12,
-      "breaker_count": 12,
+      "public_symbol_count": 16,
+      "breaker_count": 16,
       "topological_rank": 0,
       "redline_status": "existing"
     },
@@ -457,6 +457,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/connectors::in:CapacitiesConfigExtras",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesConfigExtras",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/connectors::in:CapacitiesConnector",
       "room_id": "augur/connectors",
       "symbol_name": "CapacitiesConnector",
@@ -508,6 +516,38 @@
       "pin_id": "augur/connectors::in:CapacitiesObjectRecord",
       "room_id": "augur/connectors",
       "symbol_name": "CapacitiesObjectRecord",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:CapacitiesPublishOptions",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesPublishOptions",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:DEFAULT_CAPACITIES_API_VERSION",
+      "room_id": "augur/connectors",
+      "symbol_name": "DEFAULT_CAPACITIES_API_VERSION",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:DEFAULT_INGEST_RANGE_FROM",
+      "room_id": "augur/connectors",
+      "symbol_name": "DEFAULT_INGEST_RANGE_FROM",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:INGEST_WATERMARK_NAMESPACE",
+      "room_id": "augur/connectors",
+      "symbol_name": "INGEST_WATERMARK_NAMESPACE",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -921,6 +961,22 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/gateway::in:BedrockPortOverrides",
+      "room_id": "augur/gateway",
+      "symbol_name": "BedrockPortOverrides",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:BedrockRuntimePorts",
+      "room_id": "augur/gateway",
+      "symbol_name": "BedrockRuntimePorts",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/gateway::in:CliExitCode",
       "room_id": "augur/gateway",
       "symbol_name": "CliExitCode",
@@ -1004,6 +1060,22 @@
       "pin_id": "augur/gateway::in:main",
       "room_id": "augur/gateway",
       "symbol_name": "main",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:resolve_bedrock_runtime_ports",
+      "room_id": "augur/gateway",
+      "symbol_name": "resolve_bedrock_runtime_ports",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:resolve_contained_manifest_path",
+      "room_id": "augur/gateway",
+      "symbol_name": "resolve_contained_manifest_path",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1303,9 +1375,93 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/connectors::cb:CapacitiesEndpointSpec",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesEndpointSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:CapacitiesWireCtx",
+      "room_id": "augur/connectors",
+      "symbol_name": "CapacitiesWireCtx",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:build_draft_endpoint_and_payload",
+      "room_id": "augur/connectors",
+      "symbol_name": "build_draft_endpoint_and_payload",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:derive_publish_correlation_key",
+      "room_id": "augur/connectors",
+      "symbol_name": "derive_publish_correlation_key",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:dispatch_capacities_json",
+      "room_id": "augur/connectors",
+      "symbol_name": "dispatch_capacities_json",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:ensure_patch_frontmatter_markdown",
+      "room_id": "augur/connectors",
+      "symbol_name": "ensure_patch_frontmatter_markdown",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:extract_dict_items",
+      "room_id": "augur/connectors",
+      "symbol_name": "extract_dict_items",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:extract_non_empty_str",
+      "room_id": "augur/connectors",
+      "symbol_name": "extract_non_empty_str",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:extract_object_revision",
+      "room_id": "augur/connectors",
+      "symbol_name": "extract_object_revision",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:is_valid_object_id_segment",
+      "room_id": "augur/connectors",
+      "symbol_name": "is_valid_object_id_segment",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:normalize_raw_object_to_envelope",
+      "room_id": "augur/connectors",
+      "symbol_name": "normalize_raw_object_to_envelope",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/connectors::cb:publish_dossier_to_capacities",
       "room_id": "augur/connectors",
       "symbol_name": "publish_dossier_to_capacities",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:read_ingest_range_from",
+      "room_id": "augur/connectors",
+      "symbol_name": "read_ingest_range_from",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:validate_and_quote_object_id",
+      "room_id": "augur/connectors",
+      "symbol_name": "validate_and_quote_object_id",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/connectors::cb:verify_space_response",
+      "room_id": "augur/connectors",
+      "symbol_name": "verify_space_response",
       "guard_kind": "jezz_callable"
     },
     {
@@ -1441,6 +1597,18 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/gateway::cb:BedrockPortOverrides",
+      "room_id": "augur/gateway",
+      "symbol_name": "BedrockPortOverrides",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:BedrockRuntimePorts",
+      "room_id": "augur/gateway",
+      "symbol_name": "BedrockRuntimePorts",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/gateway::cb:CliIngestReport",
       "room_id": "augur/gateway",
       "symbol_name": "CliIngestReport",
@@ -1480,6 +1648,18 @@
       "breaker_id": "augur/gateway::cb:main",
       "room_id": "augur/gateway",
       "symbol_name": "main",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:resolve_bedrock_runtime_ports",
+      "room_id": "augur/gateway",
+      "symbol_name": "resolve_bedrock_runtime_ports",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:resolve_contained_manifest_path",
+      "room_id": "augur/gateway",
+      "symbol_name": "resolve_contained_manifest_path",
       "guard_kind": "jezz_callable"
     },
     {
@@ -1859,5 +2039,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:d74083ceeef59907584ee849d1e6eed6e3f3686a220fa3ab6b46ce83ce7de7fa"
+  "netlist_digest": "sha256:c9c973393f533fce0b4e170033bc23e5e542e0fa7788008aec6d5309663fa08e"
 }

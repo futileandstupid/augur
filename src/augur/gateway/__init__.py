@@ -1,5 +1,11 @@
 """Public perimeter exports for ``augur.gateway`` CLI, stdio MCP server, and atomic sealer."""
 
+from augur.gateway.bedrock_runtime import (
+    BedrockPortOverrides,
+    BedrockRuntimePorts,
+    resolve_bedrock_runtime_ports,
+    resolve_contained_manifest_path,
+)
 from augur.gateway.cli import (
     AugurCliDependencies,
     CliExitCode,
@@ -26,6 +32,8 @@ from augur.gateway.sealer import (
 __all__ = (
     "AugurCliDependencies",
     "AugurMcpDependencies",
+    "BedrockPortOverrides",
+    "BedrockRuntimePorts",
     "CliExitCode",
     "CliIngestReport",
     "CliPublishReport",
@@ -37,6 +45,8 @@ __all__ = (
     "atomic_write_contained_text",
     "build_augur_mcp_server",
     "main",
+    "resolve_bedrock_runtime_ports",
+    "resolve_contained_manifest_path",
     "run_augur_cli",
     "run_augur_mcp_stdio",
     "seal_augur_workspace",

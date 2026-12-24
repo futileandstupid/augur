@@ -8,13 +8,10 @@ from typing import Annotated, Final
 import httpx
 from alloy.domain import ValidatedCoreEnvelope
 from bedrock.domain import ArtifactLakePort, HybridIndexPort
-from bedrock.index import LanceHybridIndex
-from bedrock.local import LocalCasArtifactLake
 from jezz.agents.providers import GuardedProviderModel
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
     WIRE_TUPLE_VALIDATOR,
-    ContainedPath,
     IdentifierStr,
     InstanceGuard,
     NonNegativeInt,
@@ -37,6 +34,11 @@ from augur.domain import (
     SearchProviderPort,
     admits_callable_posture,
 )
+from augur.gateway.bedrock_runtime import (
+    BedrockPortOverrides,
+    resolve_bedrock_runtime_ports,
+    resolve_contained_manifest_path,
+)
 from augur.kernel import (
     BoundedMaxSources,
     HybridWebSearchAdapter,
@@ -51,7 +53,7 @@ type GuardedSearchPort = Annotated[SearchProviderPort, InstanceGuard(SearchProvi
 type GuardedLakePort = Annotated[ArtifactLakePort, InstanceGuard(ArtifactLakePort)]
 type GuardedIndexPort = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort)]
 
-_SERVER_VERSION: Final[str] = "0.1.0"
+_SERVER_VERSION: Final[str] = "0.2.0"
 _INSTRUCTIONS: Final[str] = (
     "Augur Epistemic Research & Dual-Plane Capability Hub (compatible with Antigravity and "
     "Proton Lumo Desktop). Surfaces verified ProvenanceSpan research, Plane A Alloy ingestion, "
@@ -123,26 +125,23 @@ def _annotations_for_spec(spec: ConnectorCapabilitySpec) -> ToolAnnotations:
 def _resolve_mcp_research_ports(
     anchor: Path,
     deps: AugurMcpDependencies | None,
+    bedrock_manifest: ShortText | None = None,
 ) -> tuple[SearchProviderPort, ArtifactLakePort, HybridIndexPort]:
-    lake: ArtifactLakePort = (
-        deps.artifact_lake
-        if (deps is not None and deps.artifact_lake is not None)
-        else LocalCasArtifactLake(ContainedPath.from_parts(anchor, ".augur/lake"))
+    overrides = BedrockPortOverrides(
+        artifact_lake=(deps.artifact_lake if deps is not None else None),
+        hybrid_index=(deps.hybrid_index if deps is not None else None),
     )
-    index: HybridIndexPort = (
-        deps.hybrid_index
-        if (deps is not None and deps.hybrid_index is not None)
-        else LanceHybridIndex(
-            ContainedPath.from_parts(anchor, ".augur/lance"),
-            artifact_lake=lake,
-        )
+    ports = resolve_bedrock_runtime_ports(
+        anchor,
+        manifest_path=bedrock_manifest,
+        overrides=overrides,
     )
     search: SearchProviderPort = (
         deps.search_provider
         if (deps is not None and deps.search_provider is not None)
         else HybridWebSearchAdapter()
     )
-    return search, lake, index
+    return search, ports.artifact_lake, ports.hybrid_index
 
 
 def _format_mcp_tool_error(exc: BaseException) -> str:
@@ -155,9 +154,14 @@ async def _execute_mcp_research(
     anchor: Path,
     deps: AugurMcpDependencies | None,
     config: ResearchRunConfig,
+    bedrock_manifest: ShortText | None = None,
 ) -> EpistemicDossier:
     try:
-        search, lake, index = _resolve_mcp_research_ports(anchor, deps)
+        search, lake, index = _resolve_mcp_research_ports(
+            anchor,
+            deps,
+            bedrock_manifest=bedrock_manifest,
+        )
         return await run_epistemic_research(
             config,
             search_provider=search,
@@ -235,9 +239,12 @@ def build_augur_mcp_server(
     connectors: ConnectorSeq = (),
     session_ceiling: MutationPosture = MutationPosture.DRAFT_ONLY,
     runtime_deps: AugurMcpDependencies | None = None,
+    bedrock_manifest: ShortText | None = None,
 ) -> GuardedMcpServer:
-    """Build stdio MCP server exposing strictly READ_ONLY and DRAFT_ONLY tools (INV-010)."""
+    """Build stdio MCP server exposing READ_ONLY and DRAFT_ONLY tools (INV-010, INV-026)."""
     anchor = workspace_root.resolve() if workspace_root is not None else Path.cwd().resolve()
+    if bedrock_manifest is not None:
+        _ = resolve_contained_manifest_path(anchor, bedrock_manifest)
     effective_rank = _clamp_mcp_ceiling_rank(session_ceiling)
     effective_posture = (
         MutationPosture.READ_ONLY if effective_rank == 0 else MutationPosture.DRAFT_ONLY
@@ -275,7 +282,12 @@ def build_augur_mcp_server(
             max_sources=max_sources,
             agent_timeout_sec=agent_timeout_sec,
         )
-        return await _execute_mcp_research(anchor, runtime_deps, cfg)
+        return await _execute_mcp_research(
+            anchor,
+            runtime_deps,
+            cfg,
+            bedrock_manifest=bedrock_manifest,
+        )
 
     async def _ingest_connector_tool(
         connector_id: IdentifierStr,
@@ -317,6 +329,7 @@ def run_augur_mcp_stdio(
     connectors: ConnectorSeq = (),
     session_ceiling: MutationPosture = MutationPosture.DRAFT_ONLY,
     runtime_deps: AugurMcpDependencies | None = None,
+    bedrock_manifest: ShortText | None = None,
 ) -> None:
     """Run the Augur stdio MCP server for Antigravity or Proton Lumo Desktop."""
     server = build_augur_mcp_server(
@@ -324,5 +337,6 @@ def run_augur_mcp_stdio(
         connectors=connectors,
         session_ceiling=session_ceiling,
         runtime_deps=runtime_deps,
+        bedrock_manifest=bedrock_manifest,
     )
     asyncio.run(server.run_stdio_async())

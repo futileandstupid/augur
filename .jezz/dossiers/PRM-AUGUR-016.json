@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-016",
+  "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
+  "head_sha": "0bb88440702c0624cdbbf3a96642131fe16b23cb",
+  "red_attestation_digest": "sha256:3919d4c2708306ae996ce225723aefb3fa5226f1c6f971162a627ef3fe8509e6",
+  "green_test_digest": "sha256:1841951eceaf88215cfae0834654fa8001b08b02981195e60f43c867f94e7a91",
+  "artifact_digest": "sha256:f9641fb968f7f2a2f40d0ddaaad09ec943a07e3c0e797b325bcefc879f748e83",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-016.json",
+  "contract_obligations_checked": 6,
+  "sealed_at_iso": "2026-12-24T15:30:33Z",
+  "receipt_seal": "sha256:ba64944c408bf9d0df6cee5a77c496307cfb1a79305bcb4da80cce97ebff2ae8"
+}
