@@ -9,7 +9,7 @@
     "detected_languages": [
       "python"
     ],
-    "existing_prod_modules": 20,
+    "existing_prod_modules": 22,
     "declared_dependencies": [
       "alloy",
       "bedrock",
@@ -32,7 +32,7 @@
     "missing_binaries": [],
     "verified_packages": [],
     "missing_packages": [],
-    "evidence_digest": "sha256:c6fbf866cc3d9a5f46566fcccdd7394cde37bf2848cbe8bdd8e496c4e553e9dc"
+    "evidence_digest": "sha256:b275d6548b9c7f018626b7a72174a89cec8feb29ed76e53ddf34729b9c84e57d"
   },
   "detected_triggers": [
     "constrained_domain",
@@ -56,9 +56,9 @@
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus v0.2.0 Capacities OpenAPI v2 alignment (#15) and BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16) pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0.",
+      "summary": "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), and v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21).",
       "decided_constraints": [
-        "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus v0.2.0 Capacities OpenAPI v2 alignment (#15) and BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16) pinned to jezz@v0.9.3, bedrock@v0.1.0, and alloy@v0.1.0."
+        "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), and v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21)."
       ]
     }
   ],
@@ -470,26 +470,96 @@
         "Autonomous GATED_WRITE execution over MCP without explicit operator approval."
       ],
       "open_ambiguities": []
-    }
-  ],
-  "mandate_dependencies": [
+    },
     {
-      "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
-      "depends_on": "MND-AUGUR-06-CAPACITIES-V2"
+      "mandate_id": "MND-AUGUR-08-PUBLISH-WIRE-INV028",
+      "title": "Issue #21 — Polymorphic EpistemicDossier Wire Payload on MCP capacities_publish_draft",
+      "objective": "Define DossierWirePayload and parse_dossier_wire_payload for capacities_publish_draft across structured EpistemicDossier and DossierWireJson inputs, map Plane B connector errors cleanly to MCP ToolError, bump version to 0.2.2, and re-seal workspace occupancy artifacts.",
+      "invariants": [
+        {
+          "invariant_id": "INV-028",
+          "statement": "capacities_publish_draft accepts structured EpistemicDossier payloads and UTF-8 JSON strings within [2, 262144] characters via parse_dossier_wire_payload, fails closed with MCP ToolError prior to OperationalStatePort CAS watermark mutation or HTTP dispatch on invalid or oversized inputs, and preserves two-phase CAS replay idempotency.",
+          "verification_symbol": "augur.connectors._capacities_wire.parse_dossier_wire_payload"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_connectors_inv028",
+          "owned_files": [
+            "src/augur/connectors/__init__.py",
+            "src/augur/connectors/_capacities_wire.py",
+            "src/augur/connectors/capacities.py"
+          ],
+          "contract_symbols": [
+            "augur.connectors._capacities_wire.parse_dossier_wire_payload",
+            "augur.connectors.capacities.CapacitiesConnector"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_gateway_inv028",
+          "owned_files": [
+            "blueprint.json",
+            "dossier.json",
+            "pyproject.toml",
+            "src/augur/gateway/mcp_server.py",
+            "uv.lock"
+          ],
+          "contract_symbols": [
+            "augur.gateway.mcp_server.build_augur_mcp_server"
+          ],
+          "depends_on": [
+            "scope_augur_connectors_inv028"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_connectors_inv028_tests",
+          "owned_files": [
+            "tests/test_capacities_connector.py"
+          ],
+          "contract_symbols": [
+            "test_parse_dossier_wire_payload_polymorphic_and_fail_closed"
+          ],
+          "depends_on": [
+            "scope_augur_connectors_inv028"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_gateway_inv028_tests",
+          "owned_files": [
+            "tests/test_gateway_cli_and_mcp.py"
+          ],
+          "contract_symbols": [
+            "test_mcp_capacities_publish_draft_accepts_dict_and_json_str_with_cas_replay"
+          ],
+          "depends_on": [
+            "scope_augur_connectors_inv028",
+            "scope_augur_gateway_inv028"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Destructive Capacities DEL /object or DEL /block endpoints.",
+        "Autonomous GATED_WRITE execution over MCP without explicit operator approval."
+      ],
+      "open_ambiguities": []
     }
   ],
+  "mandate_dependencies": [],
   "lot_line_assessments": [
     {
       "mandate_id": "MND-AUGUR-01-DOMAIN",
       "disposition": "in_package",
-      "existing_prod_modules": 20,
-      "projected_package_modules": 20,
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 10,
+      "inbound_core_importers": 11,
       "is_zero_fan_in_satellite": false,
       "public_api_sufficient": false,
       "net_new_runtime_deps": [],
@@ -510,8 +580,8 @@
     {
       "mandate_id": "MND-AUGUR-02-SANDBOX",
       "disposition": "workspace_compartment",
-      "existing_prod_modules": 20,
-      "projected_package_modules": 20,
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -541,11 +611,11 @@
     {
       "mandate_id": "MND-AUGUR-03-CONNECTORS",
       "disposition": "in_package",
-      "existing_prod_modules": 20,
-      "projected_package_modules": 20,
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 2,
+      "projected_compartment_modules": 3,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
       "inbound_core_importers": 1,
@@ -572,8 +642,8 @@
     {
       "mandate_id": "MND-AUGUR-04-KERNEL",
       "disposition": "in_package",
-      "existing_prod_modules": 20,
-      "projected_package_modules": 20,
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
@@ -603,11 +673,11 @@
     {
       "mandate_id": "MND-AUGUR-05-GATEWAY",
       "disposition": "in_package",
-      "existing_prod_modules": 20,
-      "projected_package_modules": 20,
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 4,
+      "projected_compartment_modules": 5,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
       "inbound_core_importers": 0,
@@ -631,8 +701,8 @@
     {
       "mandate_id": "MND-AUGUR-06-CAPACITIES-V2",
       "disposition": "in_package",
-      "existing_prod_modules": 20,
-      "projected_package_modules": 21,
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -662,8 +732,8 @@
     {
       "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
       "disposition": "in_package",
-      "existing_prod_modules": 20,
-      "projected_package_modules": 21,
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
@@ -686,7 +756,35 @@
       ],
       "escalated_triggers": [],
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-08-PUBLISH-WIRE-INV028",
+      "disposition": "in_package",
+      "existing_prod_modules": 22,
+      "projected_package_modules": 22,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 5,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 2,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:782a0031f8ec162502ddbc13533dc9f166b0ebf7d1fc7ac92709757930963e77"
+  "charter_seal": "sha256:d9107100e5e0b13a4a77a5dbd1ce28594a238d9d5bd3e23a7c03bf7dad43ec5b"
 }

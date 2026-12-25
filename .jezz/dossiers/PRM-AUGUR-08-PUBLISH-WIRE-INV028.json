@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-08-PUBLISH-WIRE-INV028",
+  "mandate_id": "MND-AUGUR-08-PUBLISH-WIRE-INV028",
+  "head_sha": "8d529f7db1ca9587a3358a7d64714d888d851a69",
+  "red_attestation_digest": "sha256:c66f29e0782efaef3821c78d577d297b86644e1e03ed9ba48a947224db09c3b7",
+  "green_test_digest": "sha256:759d89ef7df801db41c141b08bb629663cf94c7c9d3030a2cfb738fab4d9269e",
+  "artifact_digest": "sha256:a668da8c86285acf08bbeb7f65c87ceecccbe0a8103239cd0bd933af9c621e06",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-08-PUBLISH-WIRE-INV028.json",
+  "contract_obligations_checked": 5,
+  "sealed_at_iso": "2026-12-25T17:01:44Z",
+  "receipt_seal": "sha256:7967044559d5797a2414f6d27ca18fa3448dce6dd4f673c5ddf7fbfd486c4bcb"
+}

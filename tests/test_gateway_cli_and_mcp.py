@@ -21,8 +21,11 @@ from bedrock.aws.dynamo_state import DynamoAttrValue, DynamoGetItemEnvelope, Dyn
 from bedrock.aws.s3_lake import S3GetObjectEnvelope, S3HeadObjectEnvelope
 from bedrock.domain import (
     ArtifactLakePort,
+    ArtifactWriteReceipt,
     CasConflictError,
+    ProvenanceSpan,
     SseAlgorithm,
+    compute_sha256_hex,
     parse_credential_vault_uri,
 )
 from bedrock.index import LanceHybridIndex
@@ -45,14 +48,22 @@ import augur.gateway.bedrock_runtime as runtime_mod
 import augur.gateway.cli as cli_mod
 import augur.gateway.mcp_server as mcp_mod
 import augur.gateway.sealer as sealer_mod
-from augur.connectors import CapacitiesConnector, CapacitiesConnectorConfig
+from augur.connectors import (
+    CapacitiesConnector,
+    CapacitiesConnectorConfig,
+    CapacitiesDraftPublishReceipt,
+)
 from augur.domain import (
     BoundConnectorCapability,
+    ClaimDisposition,
     ConnectorCapabilitySpec,
     ConnectorPort,
+    EpistemicDossier,
+    FalsificationVerdict,
     MutationPosture,
     SearchQuery,
     SearchResultItem,
+    SynthesizedClaim,
 )
 from augur.gateway import (
     AugurCliDependencies,
@@ -1294,7 +1305,295 @@ async def test_cli_mcp_capacities_flags_and_version_0_2_0(
         assert rc_escape == 1 and "traversal" in bad_err.getvalue()
 
     assert captured_manifests == ["bedrock.toml", "bedrock.toml"]
-    assert mcp_mod._SERVER_VERSION == "0.2.0"
+    assert mcp_mod._SERVER_VERSION == "0.2.2"
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["version"] == "0.2.0"
+    assert pyproject["project"]["version"] == "0.2.2"
+
+
+def _make_gateway_dossier(
+    dossier_id: str = "DOS-MCP-WIRE-01",
+    *,
+    claim_count: int = 1,
+    statement_len: int = 64,
+) -> EpistemicDossier:
+    evidence_bytes = b"Polymorphic MCP wire boundary preserves CAS draft deduplication."
+    sha = compute_sha256_hex(evidence_bytes)
+    uri = f"cas://sha256/{sha}"
+    receipt = ArtifactWriteReceipt(
+        artifact_uri=uri,
+        sha256_hex=sha,
+        size_bytes=len(evidence_bytes),
+        media_type="text/plain",
+    )
+    span = ProvenanceSpan(
+        artifact_uri=uri,
+        artifact_sha256=sha,
+        start_byte=0,
+        end_byte=len(evidence_bytes),
+    )
+    pad = "x" * max(1, statement_len - 16)
+    claims = tuple(
+        SynthesizedClaim(
+            claim_id=f"CLM-MCP-{idx:03d}",
+            statement=f"Claim #{idx:03d}: {pad}",
+            confidence=0.95,
+            provenance_spans=(span,),
+        )
+        for idx in range(1, claim_count + 1)
+    )
+    verdicts = tuple(
+        FalsificationVerdict(
+            claim_id=f"CLM-MCP-{idx:03d}",
+            reviewer_model="anthropic:claude-sonnet-4-6",
+            outcome=ClaimDisposition.SUPPORTED,
+            rationale="Verified against archived CAS evidence.",
+        )
+        for idx in range(1, claim_count + 1)
+    )
+    return EpistemicDossier(
+        dossier_id=dossier_id,
+        query="MCP polymorphic capacities_publish_draft wire validation",
+        synthesizer_model="google:gemini-3.8-flash",
+        falsifier_model="anthropic:claude-sonnet-4-6",
+        archived_artifacts=(receipt,),
+        claims=claims,
+        verdicts=verdicts,
+    )
+
+
+def _resolve_schema_ref(node: object, defs: dict[str, object]) -> dict[str, object]:
+    assert isinstance(node, dict)
+    ref = node.get("$ref")
+    if isinstance(ref, str) and ref.startswith("#/$defs/"):
+        target = defs.get(ref.removeprefix("#/$defs/"))
+        assert isinstance(target, dict)
+        return target
+    return node
+
+
+def _assert_publish_draft_input_schema_polymorphic(input_schema: dict[str, object]) -> None:
+    props = input_schema.get("properties")
+    defs = input_schema.get("$defs")
+    assert isinstance(props, dict) and isinstance(defs, dict)
+    assert "EpistemicDossier" in defs
+    dossier_def = defs["EpistemicDossier"]
+    assert isinstance(dossier_def, dict) and dossier_def.get("type") == "object"
+
+    resolved_prop = _resolve_schema_ref(props.get("dossier_json"), defs)
+    any_of = resolved_prop.get("anyOf")
+    assert isinstance(any_of, list) and len(any_of) == 2
+    resolved_arms = [_resolve_schema_ref(arm, defs) for arm in any_of]
+    has_obj = any(arm.get("type") == "object" and "dossier_id" in str(arm) for arm in resolved_arms)
+    has_bounded_str = any(
+        arm.get("type") == "string"
+        and arm.get("minLength") == 2
+        and arm.get("maxLength") == 262_144
+        for arm in resolved_arms
+    )
+    assert has_obj and has_bounded_str
+
+
+async def test_mcp_capacities_publish_draft_accepts_dict_and_json_str_with_cas_replay(
+    tmp_path: Path,
+) -> None:
+    """MCP capacities_publish_draft accepts dict and JSON str with CAS replay (INV-028)."""
+    recorded: list[tuple[str, str]] = []
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "mcp_inv028.db"))
+    secrets = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "gw-secret-token"})
+    cap_cfg = CapacitiesConnectorConfig(
+        space_id="space-gw",
+        credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+    )
+    async with httpx.AsyncClient(transport=_build_gateway_http_transport(recorded)) as client:
+        connector = CapacitiesConnector(
+            cap_cfg,
+            state_store=state_store,
+            secret_provider=secrets,
+            http_client=client,
+        )
+        mcp_srv = build_augur_mcp_server(tmp_path, connectors=(connector,))
+        tools_by_name = {t.name: t for t in await mcp_srv.list_tools()}
+        _assert_publish_draft_input_schema_polymorphic(
+            tools_by_name["capacities_publish_draft"].input_schema
+        )
+
+        dict_dossier = _make_gateway_dossier("DOS-MCP-DICT")
+        res_d1 = await mcp_srv.call_tool(
+            "capacities_publish_draft",
+            {"dossier_json": dict_dossier.model_dump(mode="json")},
+        )
+        assert isinstance(res_d1, CallToolResult) and not res_d1.is_error
+        r_d1 = CapacitiesDraftPublishReceipt.model_validate(res_d1.structured_content)
+        assert r_d1.deduplicated is False and r_d1.cas_version == 2
+        assert recorded.count(("POST", "/blocks/daily-note/append")) == 1
+
+        res_d2 = await mcp_srv.call_tool(
+            "capacities_publish_draft",
+            {"dossier_json": dict_dossier.model_dump(mode="json")},
+        )
+        assert isinstance(res_d2, CallToolResult) and not res_d2.is_error
+        r_d2 = CapacitiesDraftPublishReceipt.model_validate(res_d2.structured_content)
+        assert r_d2.deduplicated is True and r_d2.cas_version == 2
+        assert recorded.count(("POST", "/blocks/daily-note/append")) == 1
+
+        str_dossier = _make_gateway_dossier("DOS-MCP-STR")
+        res_s1 = await mcp_srv.call_tool(
+            "capacities_publish_draft",
+            {"dossier_json": str_dossier.model_dump_json()},
+        )
+        assert isinstance(res_s1, CallToolResult) and not res_s1.is_error
+        r_s1 = CapacitiesDraftPublishReceipt.model_validate(res_s1.structured_content)
+        assert r_s1.deduplicated is False and r_s1.cas_version == 2
+        assert recorded.count(("POST", "/blocks/daily-note/append")) == 2
+
+        res_s2 = await mcp_srv.call_tool(
+            "capacities_publish_draft",
+            {"dossier_json": str_dossier.model_dump_json()},
+        )
+        assert isinstance(res_s2, CallToolResult) and not res_s2.is_error
+        r_s2 = CapacitiesDraftPublishReceipt.model_validate(res_s2.structured_content)
+        assert r_s2.deduplicated is True and r_s2.cas_version == 2
+        assert recorded.count(("POST", "/blocks/daily-note/append")) == 2
+
+
+class _FaultyPlaneBConnector:
+    """ConnectorPort double raising configured exceptions inside Plane B handlers."""
+
+    def __init__(
+        self,
+        connector_id: str,
+        exc_to_raise: Exception,
+        *,
+        use_sync: bool = False,
+    ) -> None:
+        self._connector_id = connector_id
+        self._exc = exc_to_raise
+        self._use_sync = use_sync
+
+    @property
+    def connector_id(self) -> str:
+        return self._connector_id
+
+    def capability_specs(self) -> tuple[ConnectorCapabilitySpec, ...]:
+        return (
+            ConnectorCapabilitySpec(
+                connector_id=self._connector_id,
+                name="faulty_plane_b_action",
+                description="Plane B capability raising configured domain/transport fault.",
+                posture=MutationPosture.DRAFT_ONLY,
+                posture_rank=1,
+            ),
+        )
+
+    def bind_capabilities(self) -> tuple[BoundConnectorCapability, ...]:
+        spec = self.capability_specs()[0]
+        if self._use_sync:
+
+            def _sync_raise() -> dict[str, str]:
+                _ = self._connector_id
+                raise self._exc
+
+            return (BoundConnectorCapability(spec=spec, handler=_sync_raise),)
+
+        async def _async_raise() -> dict[str, str]:
+            _ = self._connector_id
+            raise self._exc
+
+        return (BoundConnectorCapability(spec=spec, handler=_async_raise),)
+
+    async def ingest_batch(self, *, limit: int = 50) -> tuple[ValidatedCoreEnvelope, ...]:
+        _ = (limit, self._connector_id, self._exc, self._use_sync)
+        return ()
+
+
+async def _assert_invalid_mcp_publish_inputs_fail_closed(
+    mcp_srv: MCPServer[object],
+    state_store: LocalSqliteStateStore,
+    recorded: list[tuple[str, str]],
+) -> None:
+    base = _make_gateway_dossier("DOS-MCP-BAD")
+    no_verdicts = base.model_dump(mode="json")
+    no_verdicts["verdicts"] = []
+
+    broken_span = base.model_dump(mode="json")
+    claims = broken_span["claims"]
+    assert isinstance(claims, list) and isinstance(claims[0], dict)
+    spans = claims[0]["provenance_spans"]
+    assert isinstance(spans, list) and isinstance(spans[0], dict)
+    spans[0]["artifact_sha256"] = "f" * 64
+
+    oversized_dossier = _make_gateway_dossier("DOS-MCP-HUGE", claim_count=40, statement_len=7000)
+    oversized_json = oversized_dossier.model_dump_json()
+    assert len(oversized_json) > 262_144
+
+    for bad_arg in (
+        "x",
+        "{malformed",
+        "x" * 262_145,
+        no_verdicts,
+        json.dumps(no_verdicts),
+        broken_span,
+        json.dumps(broken_span),
+        oversized_json,
+        oversized_dossier.model_dump(mode="json"),
+    ):
+        with pytest.raises(ToolError):
+            _ = await mcp_srv.call_tool("capacities_publish_draft", {"dossier_json": bad_arg})
+
+    with pytest.raises(ToolError, match="ValueError"):
+        _ = await mcp_srv.call_tool(
+            "capacities_publish_draft",
+            {
+                "dossier_json": base.model_dump(mode="json"),
+                "target_mode": "markdown_object",
+            },
+        )
+    assert state_store.list_namespace_keys("capacities_v2_draft_watermarks") == ()
+    assert recorded == []
+
+
+async def test_mcp_plane_b_connector_errors_and_invalid_dossiers_fail_closed(
+    tmp_path: Path,
+) -> None:
+    """Plane B ValidationError/ValueError/CasConflictError/HTTPError map to ToolError (INV-028)."""
+    recorded: list[tuple[str, str]] = []
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "mcp_fail_closed.db"))
+    secrets = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "gw-secret-token"})
+    cap_cfg = CapacitiesConnectorConfig(
+        space_id="space-gw",
+        credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+    )
+    async with httpx.AsyncClient(transport=_build_gateway_http_transport(recorded)) as client:
+        connector = CapacitiesConnector(
+            cap_cfg,
+            state_store=state_store,
+            secret_provider=secrets,
+            http_client=client,
+        )
+        mcp_srv = build_augur_mcp_server(tmp_path, connectors=(connector,))
+        await _assert_invalid_mcp_publish_inputs_fail_closed(mcp_srv, state_store, recorded)
+
+    inner_val_err: ValidationError | None = None
+    try:
+        EpistemicDossier.model_validate_json("{}")
+    except ValidationError as exc:
+        inner_val_err = exc
+    assert inner_val_err is not None
+
+    fault_cases: tuple[tuple[Exception, bool, str], ...] = (
+        (inner_val_err, False, "ValidationError"),
+        (ValueError("invalid structure target"), False, "ValueError: invalid structure target"),
+        (CasConflictError("watermark in_flight"), False, "CasConflictError: watermark in_flight"),
+        (httpx.ReadTimeout(""), False, "ReadTimeout"),
+        (ToolError("preformatted async tool error"), False, "preformatted async tool error"),
+        (ValueError("sync capability fault"), True, "ValueError: sync capability fault"),
+        (ToolError("preformatted tool error"), True, "preformatted tool error"),
+    )
+    for exc_obj, is_sync, expected_substr in fault_cases:
+        fault_srv = build_augur_mcp_server(
+            tmp_path,
+            connectors=(_FaultyPlaneBConnector("plane_b_fault", exc_obj, use_sync=is_sync),),
+        )
+        with pytest.raises(ToolError, match=expected_substr):
+            _ = await fault_srv.call_tool("faulty_plane_b_action", {})

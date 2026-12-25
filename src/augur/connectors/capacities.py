@@ -39,6 +39,7 @@ from augur.connectors._capacities_wire import (
     CapacitiesObjectRecord,
     CapacitiesWireCtx,
     DossierWireJson,
+    DossierWirePayload,
     GuardedAsyncHttpClient,
     GuardedStateStore,
     ObjectIdBatch,
@@ -51,6 +52,7 @@ from augur.connectors._capacities_wire import (
     extract_object_revision,
     is_valid_object_id_segment,
     normalize_raw_object_to_envelope,
+    parse_dossier_wire_payload,
     read_ingest_range_from,
     validate_and_quote_object_id,
     verify_space_response,
@@ -625,12 +627,12 @@ class CapacitiesConnector:
             return await _read_objects_bounded(ctx, object_ids, include_metadata=include_metadata)
 
         async def capacities_publish_draft(
-            dossier_json: DossierWireJson,
+            dossier_json: DossierWirePayload,
             target_mode: CapacitiesDraftMode = CapacitiesDraftMode.DAILY_NOTE_APPEND,
             structure_id: IdentifierStr | None = None,
             target_date: ShortText | None = None,
         ) -> CapacitiesDraftPublishReceipt:
-            parsed_dossier = EpistemicDossier.model_validate_json(dossier_json)
+            parsed_dossier = parse_dossier_wire_payload(dossier_json)
             return await publish_dossier_to_capacities(
                 parsed_dossier,
                 cfg,
@@ -725,5 +727,8 @@ __all__ = (
     "CapacitiesJsonValue",
     "CapacitiesObjectRecord",
     "CapacitiesPublishOptions",
+    "DossierWireJson",
+    "DossierWirePayload",
+    "parse_dossier_wire_payload",
     "publish_dossier_to_capacities",
 )

@@ -24,8 +24,8 @@
       "wall_rating": "compartment_wall",
       "module_count": 3,
       "max_modules": 35,
-      "public_symbol_count": 28,
-      "breaker_count": 17,
+      "public_symbol_count": 29,
+      "breaker_count": 18,
       "topological_rank": 1,
       "redline_status": "existing"
     },
@@ -545,9 +545,33 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/connectors::in:DossierWireJson",
+      "room_id": "augur/connectors",
+      "symbol_name": "DossierWireJson",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:DossierWirePayload",
+      "room_id": "augur/connectors",
+      "symbol_name": "DossierWirePayload",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/connectors::in:INGEST_WATERMARK_NAMESPACE",
       "room_id": "augur/connectors",
       "symbol_name": "INGEST_WATERMARK_NAMESPACE",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/connectors::in:parse_dossier_wire_payload",
+      "room_id": "augur/connectors",
+      "symbol_name": "parse_dossier_wire_payload",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1441,6 +1465,12 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/connectors::cb:parse_dossier_wire_payload",
+      "room_id": "augur/connectors",
+      "symbol_name": "parse_dossier_wire_payload",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/connectors::cb:publish_dossier_to_capacities",
       "room_id": "augur/connectors",
       "symbol_name": "publish_dossier_to_capacities",
@@ -2039,5 +2069,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:c9c973393f533fce0b4e170033bc23e5e542e0fa7788008aec6d5309663fa08e"
+  "netlist_digest": "sha256:ad4dd3f065c9431c7abd4a5504866470639a6d98153196cdfeee46f2ba0537bf"
 }

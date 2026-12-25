@@ -34,7 +34,7 @@ from jezz.guards import (
     jezz_callable,
 )
 from jezz.secrets import GuardedSecretProvider, SecretProviderPort
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter
 
 from augur.domain import (
     BoundedHttpTimeoutSec,
@@ -43,6 +43,27 @@ from augur.domain import (
     clamp_http_timeout_sec,
 )
 
+_MIN_DOSSIER_WIRE_CHARS: Final[int] = 2
+_MAX_DOSSIER_WIRE_CHARS: Final[int] = 262_144
+
+
+def _coerce_wire_dossier_mapping(raw_value: object) -> object:
+    if isinstance(raw_value, EpistemicDossier) or not isinstance(raw_value, Mapping):
+        return raw_value
+    try:
+        encoded = json.dumps(dict(raw_value), allow_nan=False)
+    except (TypeError, ValueError, OverflowError) as exc:
+        msg = f"Invalid EpistemicDossier mapping payload: {exc}"
+        raise ValueError(msg) from exc
+    if len(encoded) > _MAX_DOSSIER_WIRE_CHARS:
+        msg = (
+            f"Serialized EpistemicDossier payload ({len(encoded)} chars) exceeds "
+            f"maximum wire bound ({_MAX_DOSSIER_WIRE_CHARS} chars) (INV-028)."
+        )
+        raise ValueError(msg)
+    return EpistemicDossier.model_validate_json(encoded)
+
+
 type _JsonScalar = str | int | float | bool | None
 type CapacitiesJsonValue = _JsonScalar | list[CapacitiesJsonValue] | dict[str, CapacitiesJsonValue]
 type CapacitiesJsonMap = dict[str, CapacitiesJsonValue]
@@ -50,7 +71,14 @@ type GuardedStateStore = Annotated[OperationalStatePort, InstanceGuard(Operation
 type GuardedAsyncHttpClient = Annotated[httpx.AsyncClient, InstanceGuard(httpx.AsyncClient)]
 type BoundedSearchLimit = Annotated[int, Field(ge=1, le=100)]
 type ObjectIdBatch = Annotated[Sequence[IdentifierStr], Field(min_length=1, max_length=25)]
-type DossierWireJson = Annotated[str, Field(min_length=2, max_length=262_144)]
+type DossierWireJson = Annotated[
+    str,
+    Field(min_length=_MIN_DOSSIER_WIRE_CHARS, max_length=_MAX_DOSSIER_WIRE_CHARS),
+]
+type DossierWirePayload = Annotated[
+    EpistemicDossier | DossierWireJson,
+    BeforeValidator(_coerce_wire_dossier_mapping),
+]
 type BoundedQueryParams = Annotated[Mapping[ShortText, ShortText], Field(max_length=32)]
 
 DEFAULT_CAPACITIES_API_VERSION: Final[str] = "1.0.0"
@@ -124,6 +152,14 @@ class CapacitiesWireCtx(BaseModel):
     endpoint: CapacitiesEndpointSpec
     secret_provider: GuardedSecretProvider = Field(repr=False)
     http_client: GuardedAsyncHttpClient | None = None
+
+
+@jezz_callable
+def parse_dossier_wire_payload(payload: DossierWirePayload) -> EpistemicDossier:
+    """Normalize an ``EpistemicDossier`` or UTF-8 JSON wire payload (INV-028)."""
+    if isinstance(payload, EpistemicDossier):
+        return payload
+    return EpistemicDossier.model_validate_json(payload)
 
 
 @jezz_callable
