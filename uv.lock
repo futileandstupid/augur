@@ -21,9 +21,10 @@ wheels = [
 
 [[package]]
 name = "alloy"
-version = "0.1.0"
-source = { git = "https://github.com/futileandstupid/alloy.git?tag=v0.1.0#42d127461ea8da13ea87b538ba83ee5cead3e1d6" }
+version = "0.2.0"
+source = { git = "https://github.com/futileandstupid/alloy.git?tag=v0.2.0#c91335bf2371a0d983a5be69c9e6c49f5982edb2" }
 dependencies = [
+    { name = "bedrock" },
     { name = "icontract" },
     { name = "jezz" },
     { name = "mcp" },
@@ -194,7 +195,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "alloy", git = "https://github.com/futileandstupid/alloy.git?tag=v0.1.0" },
+    { name = "alloy", git = "https://github.com/futileandstupid/alloy.git?tag=v0.2.0" },
     { name = "bedrock", git = "https://github.com/futileandstupid/bedrock.git?tag=v0.1.1" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "icontract", specifier = ">=2.7.3" },

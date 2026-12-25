@@ -1,6 +1,6 @@
 # `augur` — General Research Agent Kernel, Dual-Plane `ConnectorPort`, & Capacities Connector
 
-`futileandstupid/augur` is the Stage 3 epistemic research substrate and dual-plane capability connector hub for the `futileandstupid` ecosystem, built on `pydantic-ai>=2.71.0`, `pydantic-monty` (`CodeMode`), `futileandstupid/bedrock@v0.1.1` (`ArtifactLakePort`, `OperationalStatePort`, `HybridIndexPort`), and `futileandstupid/alloy@v0.1.0` (`ValidatedCoreEnvelope`) under **Jezz Software Building Code (`JBC` Edition 1.3)**.
+`futileandstupid/augur` is the Stage 3 epistemic research substrate and dual-plane capability connector hub for the `futileandstupid` ecosystem, built on `pydantic-ai>=2.71.0`, `pydantic-monty` (`CodeMode`), `futileandstupid/bedrock@v0.1.1` (`ArtifactLakePort`, `OperationalStatePort`, `HybridIndexPort`), and `futileandstupid/alloy@v0.2.0` (`ValidatedCoreEnvelope`) under **Jezz Software Building Code (`JBC` Edition 1.3)**.
 
 ## Verification Gates
 
