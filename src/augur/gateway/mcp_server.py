@@ -1,13 +1,15 @@
 """Stdio MCP server compatible with Antigravity and Proton Lumo Desktop (INV-010)."""
 
 import asyncio
-from collections.abc import Mapping, Sequence
+import functools
+import inspect
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Final
 
 import httpx
 from alloy.domain import ValidatedCoreEnvelope
-from bedrock.domain import ArtifactLakePort, HybridIndexPort
+from bedrock.domain import ArtifactLakePort, CasConflictError, HybridIndexPort
 from jezz.agents.providers import GuardedProviderModel
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
@@ -53,7 +55,16 @@ type GuardedSearchPort = Annotated[SearchProviderPort, InstanceGuard(SearchProvi
 type GuardedLakePort = Annotated[ArtifactLakePort, InstanceGuard(ArtifactLakePort)]
 type GuardedIndexPort = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort)]
 
-_SERVER_VERSION: Final[str] = "0.2.0"
+_SERVER_VERSION: Final[str] = "0.2.2"
+_MCP_TOOL_BOUNDARY_ERRORS: Final[tuple[type[BaseException], ...]] = (
+    CasConflictError,
+    ValidationError,
+    ValueError,
+    TypeError,
+    RuntimeError,
+    OSError,
+    httpx.HTTPError,
+)
 _INSTRUCTIONS: Final[str] = (
     "Augur Epistemic Research & Dual-Plane Capability Hub (compatible with Antigravity and "
     "Proton Lumo Desktop). Surfaces verified ProvenanceSpan research, Plane A Alloy ingestion, "
@@ -172,14 +183,7 @@ async def _execute_mcp_research(
             ),
             falsifier_runtime_model=(deps.falsifier_model_override if deps is not None else None),
         )
-    except (
-        ValidationError,
-        ValueError,
-        TypeError,
-        RuntimeError,
-        OSError,
-        httpx.HTTPError,
-    ) as exc:
+    except _MCP_TOOL_BOUNDARY_ERRORS as exc:
         raise ToolError(_format_mcp_tool_error(exc)) from exc
 
 
@@ -195,20 +199,47 @@ async def _execute_mcp_connector_ingest(
         raise ToolError(msg)
     try:
         envelopes = await connector.ingest_batch(limit=limit)
-    except (
-        ValidationError,
-        ValueError,
-        TypeError,
-        RuntimeError,
-        OSError,
-        httpx.HTTPError,
-    ) as exc:
+    except _MCP_TOOL_BOUNDARY_ERRORS as exc:
         raise ToolError(_format_mcp_tool_error(exc)) from exc
     return McpConnectorIngestReport(
         connector_id=connector.connector_id,
         envelopes_ingested=len(envelopes),
         envelopes=envelopes,
     )
+
+
+def _build_async_connector_wrapper(
+    handler: Callable[..., Awaitable[object]],
+) -> Callable[..., Awaitable[object]]:
+    @functools.wraps(handler)
+    async def _wrapped_async(*args: object, **kwargs: object) -> object:
+        try:
+            return await handler(*args, **kwargs)
+        except ToolError:
+            raise
+        except _MCP_TOOL_BOUNDARY_ERRORS as exc:
+            raise ToolError(_format_mcp_tool_error(exc)) from exc
+
+    return _wrapped_async
+
+
+def _build_sync_connector_wrapper(handler: Callable[..., object]) -> Callable[..., object]:
+    @functools.wraps(handler)
+    def _wrapped_sync(*args: object, **kwargs: object) -> object:
+        try:
+            return handler(*args, **kwargs)
+        except ToolError:
+            raise
+        except _MCP_TOOL_BOUNDARY_ERRORS as exc:
+            raise ToolError(_format_mcp_tool_error(exc)) from exc
+
+    return _wrapped_sync
+
+
+def _wrap_connector_tool_handler(handler: Callable[..., object]) -> Callable[..., object]:
+    if inspect.iscoroutinefunction(handler):
+        return _build_async_connector_wrapper(handler)
+    return _build_sync_connector_wrapper(handler)
 
 
 def _register_posture_filtered_connectors(
@@ -223,7 +254,7 @@ def _register_posture_filtered_connectors(
                 continue
             admitted_specs.append(bound.spec)
             server.add_tool(
-                bound.handler,
+                _wrap_connector_tool_handler(bound.handler),
                 name=bound.spec.name,
                 title=bound.spec.name,
                 description=bound.spec.description,

@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-08-OCCUPANCY-SEAL",
+  "mandate_id": "MND-AUGUR-08-OCCUPANCY-SEAL",
+  "head_sha": "8d529f7db1ca9587a3358a7d64714d888d851a69",
+  "red_attestation_digest": "",
+  "green_test_digest": "sha256:d1cba4bfa68b6b1ad6969f0e8d6b9cb5c0eda32038ad62c7c6e546ea3035f684",
+  "artifact_digest": "sha256:a668da8c86285acf08bbeb7f65c87ceecccbe0a8103239cd0bd933af9c621e06",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-08-OCCUPANCY-SEAL.json",
+  "contract_obligations_checked": 5,
+  "sealed_at_iso": "2026-12-25T17:11:52Z",
+  "receipt_seal": "sha256:54d09d844787886c39eed17459884823f9170ee0f5030719a1768cea2ea169ac"
+}

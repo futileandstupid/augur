@@ -332,6 +332,30 @@
         "augur.gateway.sealer.seal_augur_workspace",
         "test_augur_cli_dry_run_and_mcp_posture"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-08-PUBLISH-WIRE-INV028",
+      "title": "Issue #21 — Polymorphic EpistemicDossier Wire Payload on MCP capacities_publish_draft",
+      "artifact_digest": "a668da8c86285acf08bbeb7f65c87ceecccbe0a8103239cd0bd933af9c621e06",
+      "invariants": [
+        "INV-028 (augur.connectors._capacities_wire.parse_dossier_wire_payload): capacities_publish_draft accepts structured EpistemicDossier payloads and UTF-8 JSON strings within [2, 262144] characters via parse_dossier_wire_payload, fails closed with MCP ToolError prior to OperationalStatePort CAS watermark mutation or HTTP dispatch on invalid or oversized inputs, and preserves two-phase CAS replay idempotency."
+      ],
+      "contract_symbols": [
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "test_parse_dossier_wire_payload_polymorphic_and_fail_closed",
+        "test_mcp_capacities_publish_draft_accepts_dict_and_json_str_with_cas_replay"
+      ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-08-OCCUPANCY-SEAL",
+      "title": "Issue #21 — Refresh Workspace blueprint.json and dossier.json Occupancy Seal",
+      "artifact_digest": "a668da8c86285acf08bbeb7f65c87ceecccbe0a8103239cd0bd933af9c621e06",
+      "invariants": [
+        "INV-010 (augur.gateway.sealer.seal_augur_workspace): The augur workspace blueprint.json and dossier.json reflect all 28 governed units, pass LVS netlist verification, pass Z3 SMT contract proof verification, and carry a valid CertificateOfOccupancy seal."
+      ],
+      "contract_symbols": [
+        "augur.gateway.sealer.seal_augur_workspace"
+      ]
     }
   ],
   "architectural_notes": [],

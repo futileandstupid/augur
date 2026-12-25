@@ -1,4 +1,4 @@
-"""Verification suite for Capacities REST API 2.0 Dual-Plane Connector (INV-006..013, 024..025)."""
+"""Verification suite for Capacities REST API 2.0 Dual-Plane Connector (INV-006..013, 024..028)."""
 
 import asyncio
 import inspect
@@ -19,11 +19,11 @@ from bedrock.domain import (
     parse_credential_vault_uri,
 )
 from bedrock.local import LocalSqliteStateStore
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from jezz.guards import ContainedPath
 from jezz.secrets import EnvVarSecretProvider
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from augur.connectors import (
     CapacitiesConnector,
@@ -31,6 +31,9 @@ from augur.connectors import (
     CapacitiesDraftMode,
     CapacitiesDraftPublishReceipt,
     CapacitiesObjectRecord,
+    DossierWireJson,
+    DossierWirePayload,
+    parse_dossier_wire_payload,
     publish_dossier_to_capacities,
 )
 from augur.domain import (
@@ -966,3 +969,131 @@ def test_capacities_config_timeout_clamping_property(raw_timeout: int) -> None:
     )
     assert 1 <= cfg.timeout_sec <= 30
     assert cfg.api_version == "1.0.0"
+
+
+def _build_broken_dossier_payloads(base_dossier: EpistemicDossier) -> tuple[object, ...]:
+    verdict_missing = base_dossier.model_dump(mode="json")
+    verdict_missing["verdicts"] = []
+
+    provenance_broken = base_dossier.model_dump(mode="json")
+    claims_list = provenance_broken["claims"]
+    assert isinstance(claims_list, list) and isinstance(claims_list[0], dict)
+    spans_list = claims_list[0]["provenance_spans"]
+    assert isinstance(spans_list, list) and isinstance(spans_list[0], dict)
+    spans_list[0]["artifact_sha256"] = "0" * 64
+
+    oversized_dict = base_dossier.model_dump(mode="json")
+    oversized_dict["extra_blob"] = "x" * 262_200
+
+    return (
+        "x",
+        "{not-json",
+        "{}",
+        " " * 262_145 + base_dossier.model_dump_json(),
+        json.dumps(verdict_missing),
+        verdict_missing,
+        json.dumps(provenance_broken),
+        provenance_broken,
+        oversized_dict,
+        {"dossier_id": object()},
+    )
+
+
+async def _assert_bound_publish_rejects_without_cas_or_http(
+    publish_handler: object,
+    state_store: LocalSqliteStateStore,
+    recorded: list[_RecordedRequest],
+    invalid_payloads: tuple[object, ...],
+) -> None:
+    assert callable(publish_handler)
+    for bad_payload in invalid_payloads:
+        with pytest.raises(ValidationError):
+            await _await_bound_result(publish_handler(dossier_json=bad_payload))
+    assert state_store.list_namespace_keys("capacities_v2_draft_watermarks") == ()
+    assert recorded == []
+
+
+async def test_parse_dossier_wire_payload_polymorphic_and_fail_closed(tmp_path: Path) -> None:
+    """capacities_publish_draft accepts model, dict, and JSON str and fails closed (INV-028)."""
+    dossier_a = _make_sample_dossier("DOS-WIRE-DICT")
+    dossier_b = _make_sample_dossier("DOS-WIRE-STR")
+    wire_adapter: TypeAdapter[DossierWirePayload] = TypeAdapter(DossierWirePayload)
+    json_adapter: TypeAdapter[DossierWireJson] = TypeAdapter(DossierWireJson)
+
+    assert parse_dossier_wire_payload(dossier_a) is dossier_a
+    assert parse_dossier_wire_payload(dossier_a.model_dump_json()) == dossier_a
+    assert wire_adapter.validate_python(dossier_a.model_dump(mode="json")) == dossier_a
+    assert len(json_adapter.validate_python(dossier_a.model_dump_json())) >= 2
+
+    recorded: list[_RecordedRequest] = []
+    secret_prov = EnvVarSecretProvider(environ={"CAPACITIES_API_TOKEN": "cap-v2-secret"})
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "wire_inv028.db"))
+    cfg = CapacitiesConnectorConfig(
+        space_id="space-alpha",
+        credential_ref=parse_credential_vault_uri("env://CAPACITIES_API_TOKEN"),
+    )
+    async with httpx.AsyncClient(transport=_build_mock_capacities_transport(recorded)) as client:
+        connector = CapacitiesConnector(
+            cfg,
+            state_store=state_store,
+            secret_provider=secret_prov,
+            http_client=client,
+        )
+        by_name = {b.spec.name: b.handler for b in connector.bind_capabilities()}
+        pub_fn = by_name["capacities_publish_draft"]
+
+        await _assert_bound_publish_rejects_without_cas_or_http(
+            pub_fn,
+            state_store,
+            recorded,
+            _build_broken_dossier_payloads(dossier_a),
+        )
+
+        run1_dict = await _await_bound_result(
+            pub_fn(dossier_json=dossier_a.model_dump(mode="json"))
+        )
+        assert isinstance(run1_dict, CapacitiesDraftPublishReceipt)
+        assert run1_dict.deduplicated is False and run1_dict.cas_version == 2
+        assert len(recorded) == 1
+
+        run2_replay = await _await_bound_result(pub_fn(dossier_json=dossier_a.model_dump_json()))
+        assert isinstance(run2_replay, CapacitiesDraftPublishReceipt)
+        assert run2_replay.deduplicated is True and run2_replay.cas_version == 2
+        assert len(recorded) == 1
+
+        run1_str = await _await_bound_result(pub_fn(dossier_json=dossier_b.model_dump_json()))
+        assert isinstance(run1_str, CapacitiesDraftPublishReceipt)
+        assert run1_str.deduplicated is False and run1_str.cas_version == 2
+        assert len(recorded) == 2
+
+        run2_model = await _await_bound_result(pub_fn(dossier_json=dossier_b))
+        assert isinstance(run2_model, CapacitiesDraftPublishReceipt)
+        assert run2_model.deduplicated is True and run2_model.cas_version == 2
+        assert len(recorded) == 2
+
+
+@settings(deadline=None, max_examples=25)
+@given(
+    suffix=st.from_regex(r"[A-Z0-9]{2,12}", fullmatch=True),
+    statement_text=st.text(
+        alphabet=st.characters(codec="utf-8", blacklist_characters="\x00"),
+        min_size=4,
+        max_size=240,
+    ).filter(lambda s: bool(s.strip())),
+)
+def test_parse_dossier_wire_payload_equivalence_property(
+    suffix: str,
+    statement_text: str,
+) -> None:
+    """parse_dossier_wire_payload normalizes model, dict, and JSON str identically (INV-028)."""
+    base = _make_sample_dossier(f"DOS-PROP-{suffix}")
+    updated_claim = base.claims[0].model_copy(update={"statement": statement_text})
+    dossier = base.model_copy(update={"claims": (updated_claim,)})
+    adapter: TypeAdapter[DossierWirePayload] = TypeAdapter(DossierWirePayload)
+
+    from_model = parse_dossier_wire_payload(dossier)
+    from_str = parse_dossier_wire_payload(dossier.model_dump_json())
+    from_dict = parse_dossier_wire_payload(adapter.validate_python(dossier.model_dump(mode="json")))
+    assert from_model is dossier
+    assert from_str == dossier
+    assert from_dict == dossier
