@@ -195,7 +195,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alloy", git = "https://github.com/futileandstupid/alloy.git?tag=v0.1.0" },
-    { name = "bedrock", git = "https://github.com/futileandstupid/bedrock.git?tag=v0.1.0" },
+    { name = "bedrock", git = "https://github.com/futileandstupid/bedrock.git?tag=v0.1.1" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "icontract", specifier = ">=2.7.3" },
     { name = "jezz", git = "https://github.com/futileandstupid/jezz.git?tag=v0.9.3" },
@@ -240,8 +240,8 @@ wheels = [
 
 [[package]]
 name = "bedrock"
-version = "0.1.0"
-source = { git = "https://github.com/futileandstupid/bedrock.git?tag=v0.1.0#304f8d25ff4a715cdb4024f9fb061bc689495f24" }
+version = "0.1.1"
+source = { git = "https://github.com/futileandstupid/bedrock.git?tag=v0.1.1#caf5e728d7e3805031b3c908bbfc8ba251209fd6" }
 dependencies = [
     { name = "boto3" },
     { name = "icontract" },
