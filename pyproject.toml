@@ -15,10 +15,10 @@ dependencies = [
     "httpx>=0.28.1",
     "icontract>=2.7.3",
     "jezz>=0.9.3",
-    "mcp>=2.3.0",
+    "mcp>=2.4.0",
     "pydantic>=2.14.4",
-    "pydantic-ai>=2.71.0",
-    "pydantic-ai-harness[codemode]>=0.80.0",
+    "pydantic-ai>=2.83.0",
+    "pydantic-ai-harness[codemode]>=0.83.0",
     "pydantic-monty>=0.1.0",
 ]
 
@@ -35,12 +35,12 @@ packages = ["src/augur"]
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.170.32",
-    "mypy>=2.4.1",
+    "hypothesis>=6.177.3",
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
