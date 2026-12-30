@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "REPO_ROOT=\"$(CDPATH= cd -- \"${PLUGIN_ROOT:-.}/../../..\" && pwd)\"; PY_BIN=\"$REPO_ROOT/.venv/bin/python\"; if [ -x \"$PY_BIN\" ]; then exec \"$PY_BIN\" -m jezz.hooks pre-tool --root \"$REPO_ROOT\"; fi; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; [ -x \"$JEZZ_BIN\" ] || JEZZ_BIN=jezz; exec \"$JEZZ_BIN\" hook pre-tool --root \"$REPO_ROOT\"",
+            "command": "if [ -n \"${PLUGIN_ROOT:-}\" ]; then REPO_ROOT=\"$(CDPATH= cd -- \"$PLUGIN_ROOT/../../..\" 2>/dev/null && pwd)\" || exit 2; else REPO_ROOT=\"$(pwd)\" || exit 2; fi; [ -n \"$REPO_ROOT\" ] && [ -f \"$REPO_ROOT/.agents/plugins/jezz/plugin.json\" ] || exit 2; PY_BIN=\"$REPO_ROOT/.venv/bin/python\"; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; if [ ! -f \"$JEZZ_BIN\" ] || [ ! -x \"$JEZZ_BIN\" ]; then JEZZ_BIN=\"$(command -v jezz 2>/dev/null || true)\"; fi; if [ -f \"$PY_BIN\" ] && [ -x \"$PY_BIN\" ]; then OUT=\"$(\"$PY_BIN\" -m jezz.hooks pre-tool --root \"$REPO_ROOT\")\" || exit 2; elif [ -n \"$JEZZ_BIN\" ] && [ -f \"$JEZZ_BIN\" ] && [ -x \"$JEZZ_BIN\" ]; then OUT=\"$(\"$JEZZ_BIN\" hook pre-tool --root \"$REPO_ROOT\")\" || exit 2; else exit 2; fi; case \"$OUT\" in {*'\"decision\"'*}) printf '%s\\n' \"$OUT\" ;; *) exit 2 ;; esac",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "REPO_ROOT=\"$(CDPATH= cd -- \"${PLUGIN_ROOT:-.}/../../..\" && pwd)\"; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; [ -x \"$JEZZ_BIN\" ] || JEZZ_BIN=jezz; exec \"$JEZZ_BIN\" hook stop --root \"$REPO_ROOT\"",
+        "command": "if [ -n \"${PLUGIN_ROOT:-}\" ]; then REPO_ROOT=\"$(CDPATH= cd -- \"$PLUGIN_ROOT/../../..\" 2>/dev/null && pwd)\" || exit 2; else REPO_ROOT=\"$(pwd)\" || exit 2; fi; [ -n \"$REPO_ROOT\" ] && [ -f \"$REPO_ROOT/.agents/plugins/jezz/plugin.json\" ] || exit 2; PY_BIN=\"$REPO_ROOT/.venv/bin/python\"; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; if [ ! -f \"$JEZZ_BIN\" ] || [ ! -x \"$JEZZ_BIN\" ]; then JEZZ_BIN=\"$(command -v jezz 2>/dev/null || true)\"; fi; if [ -f \"$PY_BIN\" ] && [ -x \"$PY_BIN\" ]; then OUT=\"$(\"$PY_BIN\" -m jezz.hooks stop --root \"$REPO_ROOT\")\" || exit 2; elif [ -n \"$JEZZ_BIN\" ] && [ -f \"$JEZZ_BIN\" ] && [ -x \"$JEZZ_BIN\" ]; then OUT=\"$(\"$JEZZ_BIN\" hook stop --root \"$REPO_ROOT\")\" || exit 2; else exit 2; fi; case \"$OUT\" in {*'\"decision\"'*}) printf '%s\\n' \"$OUT\" ;; *) exit 2 ;; esac",
         "timeout": 15
       }
     ]

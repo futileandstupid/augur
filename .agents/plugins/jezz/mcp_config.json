@@ -4,7 +4,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "REPO_ROOT=\"$(CDPATH= cd -- \"${PLUGIN_ROOT:-.}/../../..\" && pwd)\"; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; [ -x \"$JEZZ_BIN\" ] || JEZZ_BIN=jezz; exec \"$JEZZ_BIN\" mcp --root \"$REPO_ROOT\""
+        "if [ -n \"${PLUGIN_ROOT:-}\" ]; then REPO_ROOT=\"$(CDPATH= cd -- \"$PLUGIN_ROOT/../../..\" 2>/dev/null && pwd)\" || exit 2; else REPO_ROOT=\"$(pwd)\" || exit 2; fi; [ -n \"$REPO_ROOT\" ] && [ -f \"$REPO_ROOT/.agents/plugins/jezz/plugin.json\" ] || exit 2; PY_BIN=\"$REPO_ROOT/.venv/bin/python\"; JEZZ_BIN=\"$REPO_ROOT/.venv/bin/jezz\"; if [ ! -f \"$JEZZ_BIN\" ] || [ ! -x \"$JEZZ_BIN\" ]; then JEZZ_BIN=\"$(command -v jezz 2>/dev/null || true)\"; fi; if [ -n \"$JEZZ_BIN\" ] && [ -f \"$JEZZ_BIN\" ] && [ -x \"$JEZZ_BIN\" ]; then exec \"$JEZZ_BIN\" mcp --root \"$REPO_ROOT\"; elif [ -f \"$PY_BIN\" ] && [ -x \"$PY_BIN\" ]; then exec \"$PY_BIN\" -m jezz mcp --root \"$REPO_ROOT\"; else exit 2; fi"
       ]
     }
   }
