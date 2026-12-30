@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -133,9 +134,12 @@ def _build_gateway_http_transport(recorded: list[tuple[str, str]]) -> httpx.Mock
 def _build_synth_and_falsifier(
     index: LanceHybridIndex,
 ) -> tuple[FunctionModel, FunctionModel]:
-    def _synth_fn(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    def _synth_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         hits = index.search_hybrid("augur_research", "quantum provenance", top_k=2)
-        sp = hits[0].passage.provenance
+        assert hits
+        prompt_text = " ".join(str(m) for m in messages)
+        matched_ids = re.findall(r"passage_id=([A-Za-z0-9_.-]+)", prompt_text)
+        psg_id = matched_ids[-1] if matched_ids else hits[0].passage.passage_id
         return ModelResponse(
             parts=[
                 ToolCallPart(
@@ -146,14 +150,8 @@ def _build_synth_and_falsifier(
                                 "claim_id": "CLM-GW-01",
                                 "statement": "Atomic replacement prevents partial JSON reads.",
                                 "confidence": 0.96,
-                                "provenance_spans": [
-                                    {
-                                        "artifact_uri": sp.artifact_uri,
-                                        "artifact_sha256": sp.artifact_sha256,
-                                        "start_byte": 0,
-                                        "end_byte": min(20, sp.end_byte),
-                                    }
-                                ],
+                                "passage_id": psg_id,
+                                "verbatim_anchors": ["Atomic sibling os.replace"],
                             }
                         ]
                     },
@@ -1305,10 +1303,10 @@ async def test_cli_mcp_capacities_flags_and_version_0_2_0(
         assert rc_escape == 1 and "traversal" in bad_err.getvalue()
 
     assert captured_manifests == ["bedrock.toml", "bedrock.toml"]
-    assert mcp_mod._SERVER_VERSION == "0.2.2"
+    assert mcp_mod._SERVER_VERSION == "0.3.0"
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["version"] == "0.2.2"
+    assert pyproject["project"]["version"] == "0.3.0"
 
 
 def _make_gateway_dossier(

@@ -1,9 +1,11 @@
 """Frozen Pydantic v2 domain schemas for dossiers, Monty bounds, and connector capabilities."""
 
+import re
 from collections.abc import Callable, Mapping
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Final, Self
 
+import icontract
 from bedrock.domain import ArtifactWriteReceipt, ProvenanceSpan
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
@@ -33,17 +35,30 @@ from augur.domain.bounds import (
     clamp_monty_suspensions,
     posture_to_rank,
 )
+from augur.domain.citations import (
+    ArchivedSourceMetadata,
+    AttributionKind,
+    ClaimDispositionRank,
+    ExternalCitationRef,
+    HttpUrlStr,
+    UpstreamCitationStatus,
+    WireAttributionKind,
+    admits_claim_for_projection,
+)
 from augur.domain.routing import are_distinct_model_families, classify_model_family
 
 type CapabilityToolName = Annotated[
     str,
     Field(min_length=3, max_length=128, pattern=r"^[a-z][a-z0-9_]{2,127}$"),
 ]
-type HttpUrlStr = Annotated[
-    str,
-    Field(min_length=8, max_length=2048, pattern=r"^https?://[^\s]+$"),
-]
 type ConfidenceScore = Annotated[FiniteFloat, Field(ge=0.0, le=1.0)]
+
+_INLINE_QUOTE_RE: Final[re.Pattern[str]] = re.compile(r'[\u201c"]([^\u201c\u201d"]+)[\u201d"]')
+_SECONDARY_ATTRIBUTION_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:according to|as cited (?:in|by)|as quoted (?:in|by)|"
+    r"as reported (?:in|by)|quoted in|cited in|second-?hand)\b",
+    flags=re.IGNORECASE,
+)
 
 
 class ClaimDisposition(StrEnum):
@@ -52,6 +67,17 @@ class ClaimDisposition(StrEnum):
     SUPPORTED = "supported"
     CONTESTED = "contested"
     REFUTED = "refuted"
+
+
+@jezz_callable
+@icontract.ensure(lambda result: 0 <= result <= 2)
+def claim_disposition_to_rank(disposition: ClaimDisposition) -> ClaimDispositionRank:
+    """Map a ``ClaimDisposition`` onto its ordered projection rank in ``{0, 1, 2}``."""
+    if disposition == ClaimDisposition.REFUTED:
+        return 0
+    if disposition == ClaimDisposition.CONTESTED:
+        return 1
+    return 2
 
 
 class MontyResourceEnvelope(BaseModel):
@@ -160,6 +186,17 @@ class SynthesizedClaim(BaseModel):
         WIRE_TUPLE_VALIDATOR,
         Field(min_length=1, max_length=128),
     ]
+    verbatim_quotes: Annotated[
+        tuple[NonEmptyStr, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(max_length=128),
+    ] = ()
+    attribution_kind: WireAttributionKind = AttributionKind.PRIMARY
+    cited_external_refs: Annotated[
+        tuple[ExternalCitationRef, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(max_length=64),
+    ] = ()
 
     @model_validator(mode="after")
     def _enforce_non_empty_byte_spans(self) -> Self:
@@ -246,6 +283,11 @@ class EpistemicDossier(BaseModel):
         WIRE_TUPLE_VALIDATOR,
         Field(min_length=1, max_length=128),
     ]
+    source_metadata: Annotated[
+        tuple[ArchivedSourceMetadata, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(max_length=256),
+    ] = ()
 
     @property
     def synthesizer_family(self) -> IdentifierStr:
@@ -272,8 +314,80 @@ class EpistemicDossier(BaseModel):
         for claim in self.claims:
             for span in claim.provenance_spans:
                 _verify_span_against_archive(span, by_uri, f"Claim '{claim.claim_id}'")
+        _verify_source_metadata_against_archive(self.source_metadata, by_uri)
         _verify_dossier_verdict_alignment(self.claims, self.verdicts, fals_fam, by_uri)
         return self
+
+
+def _verify_source_metadata_against_archive(
+    source_metadata: tuple[ArchivedSourceMetadata, ...],
+    by_uri: Mapping[str, ArtifactWriteReceipt],
+) -> None:
+    for meta in source_metadata:
+        receipt = by_uri.get(meta.artifact_uri)
+        if receipt is None:
+            msg = f"ArchivedSourceMetadata references unarchived artifact '{meta.artifact_uri}'."
+            raise ValueError(msg)
+        if meta.artifact_sha256 != receipt.sha256_hex:
+            msg = (
+                f"ArchivedSourceMetadata SHA-256 mismatch for '{meta.artifact_uri}': "
+                f"meta={meta.artifact_sha256}, archive={receipt.sha256_hex}."
+            )
+            raise ValueError(msg)
+
+
+def _claim_is_secondary_direct_quote(claim: SynthesizedClaim) -> bool:
+    has_quote = bool(claim.verbatim_quotes or _INLINE_QUOTE_RE.search(claim.statement))
+    if not has_quote:
+        return False
+    return (
+        claim.attribution_kind == AttributionKind.SECONDARY_HEARSAY
+        or bool(claim.cited_external_refs)
+        or _SECONDARY_ATTRIBUTION_RE.search(claim.statement) is not None
+    )
+
+
+def _claim_has_verified_primary_or_abstract_span(claim: SynthesizedClaim) -> bool:
+    if any(
+        r.status == UpstreamCitationStatus.PHANTOM_OR_MISQUOTED for r in claim.cited_external_refs
+    ):
+        return False
+    verified_shas = {
+        ref.resolved_artifact_uri: ref.resolved_artifact_sha256
+        for ref in claim.cited_external_refs
+        if ref.status
+        in {
+            UpstreamCitationStatus.VERIFIED_PRIMARY_TEXT,
+            UpstreamCitationStatus.VERIFIED_ABSTRACT_ONLY,
+        }
+        and ref.resolved_artifact_uri is not None
+        and ref.resolved_artifact_sha256 is not None
+    }
+    return any(
+        verified_shas.get(sp.artifact_uri) == sp.artifact_sha256 for sp in claim.provenance_spans
+    )
+
+
+@jezz_callable
+def select_projectable_claims(dossier: EpistemicDossier) -> tuple[SynthesizedClaim, ...]:
+    """Filter ``dossier.claims`` to SUPPORTED claims admitted by ``admits_claim_for_projection``."""
+    verdict_by_id = {v.claim_id: v for v in dossier.verdicts}
+    admitted = tuple(
+        claim
+        for claim in dossier.claims
+        if admits_claim_for_projection(
+            claim_disposition_to_rank(verdict_by_id[claim.claim_id].outcome),
+            _claim_is_secondary_direct_quote(claim),
+            _claim_has_verified_primary_or_abstract_span(claim),
+        )
+    )
+    if not admitted:
+        msg = (
+            f"Cannot project EpistemicDossier '{dossier.dossier_id}': "
+            "zero ClaimDisposition.SUPPORTED claims admitted (INV-PUB-005)."
+        )
+        raise ValueError(msg)
+    return admitted
 
 
 class SearchQuery(BaseModel):

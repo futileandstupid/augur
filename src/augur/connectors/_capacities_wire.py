@@ -40,7 +40,9 @@ from augur.domain import (
     BoundedHttpTimeoutSec,
     EpistemicDossier,
     HttpUrlStr,
+    SynthesizedClaim,
     clamp_http_timeout_sec,
+    select_projectable_claims,
 )
 
 _MIN_DOSSIER_WIRE_CHARS: Final[int] = 2
@@ -404,7 +406,10 @@ def _resolve_daily_note_date(target_date: str | None) -> str:
     return cleaned
 
 
-def _render_dossier_draft_markdown(dossier: EpistemicDossier) -> str:
+def _render_dossier_draft_markdown(
+    dossier: EpistemicDossier,
+    admitted_claims: Sequence[SynthesizedClaim],
+) -> str:
     verdict_by_claim = {v.claim_id: v for v in dossier.verdicts}
     lines = [
         f"# [Augur Draft] {dossier.query}",
@@ -416,7 +421,7 @@ def _render_dossier_draft_markdown(dossier: EpistemicDossier) -> str:
         "",
         "## Synthesized Claims",
     ]
-    for claim in dossier.claims:
+    for claim in admitted_claims:
         verdict = verdict_by_claim[claim.claim_id]
         span_refs = ", ".join(
             f"{s.artifact_uri}[{s.start_byte}:{s.end_byte}]" for s in claim.provenance_spans
@@ -428,10 +433,13 @@ def _render_dossier_draft_markdown(dossier: EpistemicDossier) -> str:
     return "\n".join(lines)[:60_000]
 
 
-def _render_frontmatter_draft_markdown(dossier: EpistemicDossier) -> str:
+def _render_frontmatter_draft_markdown(
+    dossier: EpistemicDossier,
+    admitted_claims: Sequence[SynthesizedClaim],
+) -> str:
     title_scalar = json.dumps(f"[Augur Draft] {dossier.query[:96]}")
     dossier_scalar = json.dumps(dossier.dossier_id)
-    body = _render_dossier_draft_markdown(dossier)
+    body = _render_dossier_draft_markdown(dossier, admitted_claims)
     frontmatter = "\n".join(
         (
             "---",
@@ -466,14 +474,15 @@ def build_draft_endpoint_and_payload(
     structure_id: IdentifierStr | None = None,
     target_date: ShortText | None = None,
 ) -> tuple[ShortText, CapacitiesJsonMap]:
-    """Construct live OpenAPI v2 endpoint and request body prior to CAS claim (INV-025)."""
+    """Construct live OpenAPI v2 endpoint and SUPPORTED-only body prior to CAS claim."""
+    admitted_claims = select_projectable_claims(dossier)
     if target_mode == CapacitiesDraftMode.DAILY_NOTE_APPEND:
         date_iso = _resolve_daily_note_date(target_date)
         return (
             "/blocks/daily-note/append",
             {
                 "date": date_iso,
-                "markdown": _render_dossier_draft_markdown(dossier),
+                "markdown": _render_dossier_draft_markdown(dossier, admitted_claims),
             },
         )
     resolved_structure = structure_id.strip() if structure_id is not None else ""
@@ -487,7 +496,7 @@ def build_draft_endpoint_and_payload(
         "/object/markdown",
         {
             "structureId": resolved_structure,
-            "markdown": _render_frontmatter_draft_markdown(dossier),
+            "markdown": _render_frontmatter_draft_markdown(dossier, admitted_claims),
         },
     )
 

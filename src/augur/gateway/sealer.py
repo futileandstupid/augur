@@ -149,7 +149,10 @@ def _classify_scope_bucket(rel_path: str) -> str:
         return "scope_augur_connectors"
     if rel_path.startswith("src/augur/kernel/") or rel_path == "tests/test_research_kernel.py":
         return "scope_augur_kernel"
-    if rel_path.startswith("src/augur/gateway/") or rel_path == "tests/test_gateway_cli_and_mcp.py":
+    if rel_path.startswith("src/augur/gateway/") or rel_path in {
+        "tests/test_gateway_cli_and_mcp.py",
+        "tests/test_quotes_and_citations.py",
+    }:
         return "scope_augur_gateway"
     return "scope_augur_domain"
 
@@ -196,7 +199,7 @@ def _build_consolidated_mandate(
     )
     invariants = tuple(inv for mandate in charter.mandate_queue for inv in mandate.invariants)
     return EngineeringMandate(
-        mandate_id="MND-AUGUR-V020",
+        mandate_id="MND-AUGUR-V030",
         title=charter.title,
         objective=charter.vision,
         invariants=invariants,
@@ -301,7 +304,7 @@ def seal_augur_workspace(
         msg = f"No governed source units discovered under '{resolved_root}'."
         raise ValueError(msg)
 
-    permit = CodePermit.full_book("PERMIT-AUGUR-V020")
+    permit = CodePermit.full_book("PERMIT-AUGUR-V030")
     final_rep, bp, cert = _verify_and_issue_occupancy(resolved_root, units, permit, gate_runner)
     dossier = EngineeringDossier(
         mandate=_build_consolidated_mandate(charter, units),

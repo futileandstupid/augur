@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import socket
 import tempfile
 import time
@@ -196,8 +197,8 @@ async def test_research_orchestrator_provenance_and_falsification(tmp_path: Path
         hits = index.search_hybrid("augur_test_ns", "provenance falsification", top_k=5)
         assert len(hits) == 2
         saw_pre_synthesis_index = True
-        first_span = hits[0].passage.provenance
-        second_span = hits[1].passage.provenance
+        first_psg = hits[0].passage
+        second_psg = hits[1].passage
         return _make_structured_output_call(
             info,
             {
@@ -206,27 +207,15 @@ async def test_research_orchestrator_provenance_and_falsification(tmp_path: Path
                         "claim_id": "CLM-RES-01",
                         "statement": "Content-addressed provenance prevents epistemic drift.",
                         "confidence": 0.94,
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": first_span.artifact_uri,
-                                "artifact_sha256": first_span.artifact_sha256,
-                                "start_byte": 0,
-                                "end_byte": min(24, first_span.end_byte),
-                            }
-                        ],
+                        "passage_id": first_psg.passage_id,
+                        "verbatim_anchors": [first_psg.text.split()[0]],
                     },
                     {
                         "claim_id": "CLM-RES-02",
                         "statement": "Cross-family review catches single-family blind spots.",
                         "confidence": 0.91,
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": second_span.artifact_uri,
-                                "artifact_sha256": second_span.artifact_sha256,
-                                "start_byte": 0,
-                                "end_byte": min(24, second_span.end_byte),
-                            }
-                        ],
+                        "passage_id": second_psg.passage_id,
+                        "verbatim_anchors": [second_psg.text.split()[0]],
                     },
                 ]
             },
@@ -282,23 +271,17 @@ async def test_research_orchestrator_fails_closed_on_invalid_provenance_span(
 
     def _bad_synth_fn(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         hits = index.search_hybrid("bad_ns", "provenance", top_k=2)
-        span = hits[0].passage.provenance
+        psg = hits[0].passage
         return _make_structured_output_call(
             info,
             {
                 "claims": [
                     {
                         "claim_id": "CLM-BAD-01",
-                        "statement": "Hallucinated byte offset beyond blob ceiling.",
+                        "statement": "Hallucinated anchor absent from archived blob.",
                         "confidence": 0.5,
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": span.artifact_uri,
-                                "artifact_sha256": span.artifact_sha256,
-                                "start_byte": 0,
-                                "end_byte": span.end_byte + 500,
-                            }
-                        ],
+                        "passage_id": psg.passage_id,
+                        "verbatim_anchors": ["UNARCHIVED_HALLUCINATED_ANCHOR_SPAN"],
                     }
                 ]
             },
@@ -319,7 +302,7 @@ async def test_research_orchestrator_fails_closed_on_invalid_provenance_span(
         max_sources=1,
     )
     async with http_client:
-        with pytest.raises(ValueError, match="exceeds"):
+        with pytest.raises(ValueError, match="anchor"):
             await run_epistemic_research(
                 cfg,
                 search_provider=search_adapter,
@@ -559,7 +542,7 @@ async def test_default_html_discovery_backend_and_orchestrator(tmp_path: Path) -
 
     def _synth_fn(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         hits = index.search_hybrid("ddg_ns", "provenance", top_k=5)
-        span = hits[0].passage.provenance
+        psg = hits[0].passage
         return _make_structured_output_call(
             info,
             {
@@ -568,14 +551,8 @@ async def test_default_html_discovery_backend_and_orchestrator(tmp_path: Path) -
                         "claim_id": "CLM-DDG-01",
                         "statement": "Built-in HTML discovery archives verified public sources.",
                         "confidence": 0.93,
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": span.artifact_uri,
-                                "artifact_sha256": span.artifact_sha256,
-                                "start_byte": 0,
-                                "end_byte": min(20, span.end_byte),
-                            }
-                        ],
+                        "passage_id": psg.passage_id,
+                        "verbatim_anchors": [psg.text.split()[0]],
                     }
                 ]
             },
@@ -803,8 +780,8 @@ async def test_html_script_style_stripping_and_deep_document_utf8_chunk_archival
         assert "RFC8785_DEEP_SECTION_WITNESS" in prompt_txt
         hits = index.search_hybrid("rfc_ns", "IEEE 754 -0.0 NaN RFC8785_DEEP_SECTION_WITNESS")
         assert len(hits) >= 2
-        top_span = hits[0].passage.provenance
-        assert top_span.start_byte >= 6_000
+        top_psg = hits[0].passage
+        assert top_psg.provenance.start_byte >= 6_000
         return _make_structured_output_call(
             info,
             {
@@ -813,14 +790,8 @@ async def test_html_script_style_stripping_and_deep_document_utf8_chunk_archival
                         "claim_id": "CLM-RFC-DEEP",
                         "statement": "IEEE 754 -0.0 serializes as 0 and NaN is rejected.",
                         "confidence": 0.97,
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": top_span.artifact_uri,
-                                "artifact_sha256": top_span.artifact_sha256,
-                                "start_byte": top_span.start_byte,
-                                "end_byte": top_span.end_byte,
-                            }
-                        ],
+                        "passage_id": top_psg.passage_id,
+                        "verbatim_anchors": ["RFC8785_DEEP_SECTION_WITNESS"],
                     }
                 ]
             },
@@ -897,7 +868,7 @@ async def test_utf8_chunk_archival_exact_byte_partition_property(segment: str) -
             assert ordered[-1].passage.provenance.end_byte == len(raw_expected)
             reconstructed = b"".join(h.passage.text.encode("utf-8") for h in ordered)
             assert reconstructed == raw_expected
-            sp = all_hits[0].passage.provenance
+            tail_psg = ordered[-1].passage
             return _make_structured_output_call(
                 info,
                 {
@@ -905,14 +876,8 @@ async def test_utf8_chunk_archival_exact_byte_partition_property(segment: str) -
                         {
                             "claim_id": "CLM-UTF8",
                             "statement": "UTF-8 chunks reconstruct exact parent artifact bytes.",
-                            "provenance_spans": [
-                                {
-                                    "artifact_uri": sp.artifact_uri,
-                                    "artifact_sha256": sp.artifact_sha256,
-                                    "start_byte": sp.start_byte,
-                                    "end_byte": sp.end_byte,
-                                }
-                            ],
+                            "passage_id": tail_psg.passage_id,
+                            "verbatim_anchors": ["DEEP_PROP_TARGET_Ω€🧪"],
                         }
                     ]
                 },
@@ -1007,7 +972,7 @@ async def test_decoupled_agent_turn_timeout_and_search_candidate_backfill(
     async def _slow_synth(_m: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         await asyncio.sleep(1.15)
         hits = index.search_hybrid("bf_ns", "concurrent readers", top_k=2)
-        sp = hits[0].passage.provenance
+        psg = hits[0].passage
         return _make_structured_output_call(
             info,
             {
@@ -1015,14 +980,8 @@ async def test_decoupled_agent_turn_timeout_and_search_candidate_backfill(
                     {
                         "claim_id": "CLM-BF-01",
                         "statement": "WAL supports concurrent readers during single writer.",
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": sp.artifact_uri,
-                                "artifact_sha256": sp.artifact_sha256,
-                                "start_byte": sp.start_byte,
-                                "end_byte": min(sp.start_byte + 20, sp.end_byte),
-                            }
-                        ],
+                        "passage_id": psg.passage_id,
+                        "verbatim_anchors": ["Concurrent readers with single writer"],
                     }
                 ]
             },
@@ -1137,7 +1096,7 @@ async def test_http_empty_body_backfill_url_dedup_and_adversarial_html(tmp_path:
         assert "spa.example.org" not in prompt_txt
         assert "CHECKPOINT_DOC_2" in prompt_txt
         hits = index.search_hybrid("adv_ns", "WAL_ADVERSARIAL_WITNESS", top_k=4)
-        sp = hits[0].passage.provenance
+        psg = hits[0].passage
         return _make_structured_output_call(
             info,
             {
@@ -1145,14 +1104,8 @@ async def test_http_empty_body_backfill_url_dedup_and_adversarial_html(tmp_path:
                     {
                         "claim_id": "CLM-ADV-01",
                         "statement": "WAL checkpoint inequalities and HTML comment sanitization.",
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": sp.artifact_uri,
-                                "artifact_sha256": sp.artifact_sha256,
-                                "start_byte": sp.start_byte,
-                                "end_byte": sp.end_byte,
-                            }
-                        ],
+                        "passage_id": psg.passage_id,
+                        "verbatim_anchors": ["WAL_ADVERSARIAL_WITNESS"],
                     }
                 ]
             },
@@ -1211,6 +1164,24 @@ async def test_sequential_runs_isolate_shared_hybrid_namespace_and_dense_chunks(
     def _rev_fn(_m: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         return _make_structured_output_call(info, {"outcome": "supported", "rationale": "ok"})
 
+    def _run1_synth(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt_txt = _extract_user_prompt_text(messages)
+        psg_match = re.search(r"passage_id=(\S+)", prompt_txt)
+        assert psg_match is not None
+        return _make_structured_output_call(
+            info,
+            {
+                "claims": [
+                    {
+                        "claim_id": "CLM-R1",
+                        "statement": "Run 1 statement.",
+                        "passage_id": psg_match.group(1),
+                        "verbatim_anchors": ["sqlite wal concurrent readers"],
+                    }
+                ]
+            },
+        )
+
     ad1, cli1 = _make_single_doc_adapter(run1_body)
     async with cli1:
         d1 = await run_epistemic_research(
@@ -1224,29 +1195,7 @@ async def test_sequential_runs_isolate_shared_hybrid_namespace_and_dense_chunks(
             search_provider=ad1,
             artifact_lake=lake,
             hybrid_index=index,
-            synthesizer_runtime_model=FunctionModel(
-                lambda _m, info: _make_structured_output_call(
-                    info,
-                    {
-                        "claims": [
-                            {
-                                "claim_id": "CLM-R1",
-                                "statement": "Run 1 statement.",
-                                "provenance_spans": [
-                                    {
-                                        "artifact_uri": (
-                                            f"cas://sha256/{compute_sha256_hex(run1_body.encode())}"
-                                        ),
-                                        "artifact_sha256": compute_sha256_hex(run1_body.encode()),
-                                        "start_byte": 0,
-                                        "end_byte": 24,
-                                    }
-                                ],
-                            }
-                        ]
-                    },
-                )
-            ),
+            synthesizer_runtime_model=FunctionModel(_run1_synth),
             falsifier_runtime_model=FunctionModel(_rev_fn),
         )
     run1_uri = d1.archived_artifacts[0].artifact_uri
@@ -1255,8 +1204,8 @@ async def test_sequential_runs_isolate_shared_hybrid_namespace_and_dense_chunks(
         prompt_txt = _extract_user_prompt_text(messages)
         assert run1_uri not in prompt_txt
         assert "DENSE_TAIL_WITNESS_6600" in prompt_txt
-        raw2 = run2_body.encode("utf-8")
-        sha2 = compute_sha256_hex(raw2)
+        psg_ids = re.findall(r"passage_id=(\S+)", prompt_txt)
+        assert psg_ids
         return _make_structured_output_call(
             info,
             {
@@ -1264,14 +1213,8 @@ async def test_sequential_runs_isolate_shared_hybrid_namespace_and_dense_chunks(
                     {
                         "claim_id": "CLM-R2",
                         "statement": "Run 2 isolated statement.",
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": f"cas://sha256/{sha2}",
-                                "artifact_sha256": sha2,
-                                "start_byte": len(raw2) - 24,
-                                "end_byte": len(raw2),
-                            }
-                        ],
+                        "passage_id": psg_ids[-1],
+                        "verbatim_anchors": ["DENSE_TAIL_WITNESS_6600"],
                     }
                 ]
             },
@@ -1537,6 +1480,8 @@ async def test_synthesis_lexical_backfill_when_hybrid_index_returns_stale_hits(
         prompt_txt = _extract_user_prompt_text(messages)
         assert "BACKFILL_DEEP_TOKEN" in prompt_txt
         assert ("e" * 64) not in prompt_txt
+        psg_match = re.search(r"passage_id=(\S+)", prompt_txt)
+        assert psg_match is not None
         return _make_structured_output_call(
             info,
             {
@@ -1544,14 +1489,8 @@ async def test_synthesis_lexical_backfill_when_hybrid_index_returns_stale_hits(
                     {
                         "claim_id": "CLM-LEX-BF",
                         "statement": "Lexical backfill ranked deep chunk.",
-                        "provenance_spans": [
-                            {
-                                "artifact_uri": f"cas://sha256/{sha}",
-                                "artifact_sha256": sha,
-                                "start_byte": len(raw) - 24,
-                                "end_byte": len(raw),
-                            }
-                        ],
+                        "passage_id": psg_match.group(1),
+                        "verbatim_anchors": ["BACKFILL_DEEP_TOKEN"],
                     }
                 ]
             },
@@ -1579,3 +1518,5 @@ async def test_synthesis_lexical_backfill_when_hybrid_index_returns_stale_hits(
             falsifier_runtime_model=rev_model,
         )
     assert dossier.claims[0].claim_id == "CLM-LEX-BF"
+    assert dossier.claims[0].provenance_spans[0].artifact_sha256 == sha
+    assert dossier.claims[0].provenance_spans[0].end_byte <= len(raw)
