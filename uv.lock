@@ -1,11 +1,14 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
     "python_full_version < '3.15'",
 ]
+
+[manifest]
+overrides = [{ name = "jezz", git = "https://github.com/futileandstupid/jezz.git?tag=v0.9.4" }]
 
 [[package]]
 name = "aiofile"
@@ -199,7 +202,7 @@ requires-dist = [
     { name = "bedrock", git = "https://github.com/futileandstupid/bedrock.git?tag=v0.1.1" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "icontract", specifier = ">=2.7.3" },
-    { name = "jezz", git = "https://github.com/futileandstupid/jezz.git?tag=v0.9.3" },
+    { name = "jezz", git = "https://github.com/futileandstupid/jezz.git?tag=v0.9.4" },
     { name = "mcp", specifier = ">=2.4.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-ai", specifier = ">=2.83.0" },
@@ -334,7 +337,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
+    { name = "pycparser", marker = "(python_full_version < '3.15' and implementation_name != 'PyPy') or (implementation_name != 'PyPy' and platform_python_implementation != 'PyPy')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -986,8 +989,8 @@ wheels = [
 
 [[package]]
 name = "jezz"
-version = "0.9.3"
-source = { git = "https://github.com/futileandstupid/jezz.git?tag=v0.9.3#b108e06e03d61b839f2bb0548ee7c45ba2755914" }
+version = "0.9.4"
+source = { git = "https://github.com/futileandstupid/jezz.git?tag=v0.9.4#5c57190f1cddd16f540256627c127526dd4c2f92" }
 dependencies = [
     { name = "icontract" },
     { name = "mcp" },
@@ -1167,7 +1170,7 @@ name = "librt"
 version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mypy-extensions" },
+    { name = "mypy-extensions", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ed/82/9b31a8cd0fe33fde43132f43d2dab766976afc0d3d0763ea6082c4385b22/librt-0.17.0.tar.gz", hash = "sha256:fd18d1f708f78577556a7d76505048b9e3ad6ff61b8d9c91616a5a3f1e6c770b", size = 240190, upload-time = "2026-11-19T14:10:49.327Z" }
 wheels = [
