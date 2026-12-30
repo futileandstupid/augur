@@ -16,6 +16,7 @@ from augur.connectors.capacities import (
     CapacitiesPublishOptions,
     DossierWireJson,
     DossierWirePayload,
+    build_draft_endpoint_and_payload,
     parse_dossier_wire_payload,
     publish_dossier_to_capacities,
 )
@@ -36,6 +37,7 @@ __all__ = (
     "CapacitiesPublishOptions",
     "DossierWireJson",
     "DossierWirePayload",
+    "build_draft_endpoint_and_payload",
     "parse_dossier_wire_payload",
     "publish_dossier_to_capacities",
 )

@@ -22,11 +22,18 @@ from augur.domain import (
     ClaimDisposition,
     FalsificationVerdict,
     SynthesizedClaim,
+    UpstreamCitationStatus,
+    admits_claim_for_projection,
     are_distinct_model_families,
+    claim_disposition_to_rank,
     clamp_agent_turn_timeout_sec,
     classify_model_family,
 )
 from augur.kernel.providers import resolve_runtime_research_model
+from augur.kernel.quotes import (
+    has_verified_primary_or_abstract_claim_span,
+    is_secondary_direct_quote_claim,
+)
 
 type ClaimBatchSeq = Annotated[Sequence[SynthesizedClaim], Field(min_length=1, max_length=128)]
 type PassageBatchSeq = Annotated[Sequence[IndexedPassage], Field(min_length=1, max_length=1_000)]
@@ -195,6 +202,47 @@ def _format_audit_prompt(
 
 
 @jezz_callable
+def apply_hearsay_disposition_guard(
+    claim: SynthesizedClaim,
+    verdict: FalsificationVerdict,
+) -> FalsificationVerdict:
+    """Clamp secondary direct-quote claims lacking verified primary/abstract spans."""
+    is_sec_quote = is_secondary_direct_quote_claim(claim)
+    has_phantom = any(
+        r.status == UpstreamCitationStatus.PHANTOM_OR_MISQUOTED for r in claim.cited_external_refs
+    )
+    if has_phantom and (is_sec_quote or verdict.outcome == ClaimDisposition.SUPPORTED):
+        if verdict.outcome == ClaimDisposition.REFUTED:
+            return verdict
+        return verdict.model_copy(
+            update={
+                "outcome": ClaimDisposition.REFUTED,
+                "rationale": (
+                    f"{verdict.rationale} [Clamped to refuted: upstream citation "
+                    "flagged PHANTOM_OR_MISQUOTED (INV-CITE-004).]"
+                )[:8192],
+            }
+        )
+    has_primary_span = has_verified_primary_or_abstract_claim_span(claim)
+    rank = claim_disposition_to_rank(verdict.outcome)
+    if verdict.outcome == ClaimDisposition.SUPPORTED and not admits_claim_for_projection(
+        rank,
+        is_sec_quote,
+        has_primary_span,
+    ):
+        return verdict.model_copy(
+            update={
+                "outcome": ClaimDisposition.CONTESTED,
+                "rationale": (
+                    f"{verdict.rationale} [Clamped to contested: secondary direct quotation "
+                    "lacks VERIFIED_PRIMARY_TEXT or VERIFIED_ABSTRACT_ONLY span (INV-CITE-004).]"
+                )[:8192],
+            }
+        )
+    return verdict
+
+
+@jezz_callable
 async def verify_dossier_claims(
     claims: ClaimBatchSeq,
     archived_passages: PassageBatchSeq,
@@ -241,14 +289,13 @@ async def verify_dossier_claims(
         async with asyncio.timeout(float(clamped_turn_timeout)):
             run_result = await reviewer_agent.run(prompt)
         decision = run_result.output
-        verdicts.append(
-            FalsificationVerdict(
-                claim_id=claim.claim_id,
-                reviewer_model=reviewer_model,
-                outcome=decision.outcome,
-                rationale=decision.rationale,
-                contradicting_spans=decision.contradicting_spans,
-            )
+        raw_verdict = FalsificationVerdict(
+            claim_id=claim.claim_id,
+            reviewer_model=reviewer_model,
+            outcome=decision.outcome,
+            rationale=decision.rationale,
+            contradicting_spans=decision.contradicting_spans,
         )
+        verdicts.append(apply_hearsay_disposition_guard(claim, raw_verdict))
         idx += 1
     return tuple(verdicts)

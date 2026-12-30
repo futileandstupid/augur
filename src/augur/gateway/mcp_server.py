@@ -55,7 +55,7 @@ type GuardedSearchPort = Annotated[SearchProviderPort, InstanceGuard(SearchProvi
 type GuardedLakePort = Annotated[ArtifactLakePort, InstanceGuard(ArtifactLakePort)]
 type GuardedIndexPort = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort)]
 
-_SERVER_VERSION: Final[str] = "0.2.2"
+_SERVER_VERSION: Final[str] = "0.3.0"
 _MCP_TOOL_BOUNDARY_ERRORS: Final[tuple[type[BaseException], ...]] = (
     CasConflictError,
     ValidationError,

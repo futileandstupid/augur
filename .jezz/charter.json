@@ -1,7 +1,7 @@
 {
   "charter_id": "CHR-AUGUR-01",
   "title": "Augur General Research Kernel, Dual-Plane ConnectorPort, and Capacities v2 Connector",
-  "vision": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, non-destructive Capacities REST API 2.0 connector aligned with live OpenAPI v2, and declarative BedrockManifest AWS S3/DynamoDB/LanceDB gateway runtime.",
+  "vision": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, non-destructive Capacities REST API 2.0 connector aligned with live OpenAPI v2, declarative BedrockManifest AWS S3/DynamoDB/LanceDB gateway runtime, and verbatim anchor-quote span resolution with upstream citation attribution seam.",
   "reality_probe": {
     "detected_manifests": [
       "pyproject.toml"
@@ -42,23 +42,23 @@
   "resolutions": [
     {
       "axis": "domain_ontology",
-      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort.",
+      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan and ArchivedSourceMetadata closure across cas:// and s3:// URIs, ExternalCitationRef and UpstreamCitationVerifierPort attribution seam, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort.",
       "decided_constraints": [
-        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort."
+        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan and ArchivedSourceMetadata closure across cas:// and s3:// URIs, ExternalCitationRef and UpstreamCitationVerifierPort attribution seam, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort."
       ]
     },
     {
       "axis": "hazard_mutation_policy",
-      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, quota-safe daily-note draft defaults, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints.",
+      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY upstream citation verification, SUPPORTED-only Capacities draft projection, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints.",
       "decided_constraints": [
-        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, quota-safe daily-note draft defaults, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints."
+        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY upstream citation verification, SUPPORTED-only Capacities draft projection, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints."
       ]
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), and v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21).",
+      "summary": "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21), and v0.3.0 verbatim anchor-quote span resolution, identifier closure, and attribution seam (#24).",
       "decided_constraints": [
-        "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), and v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21)."
+        "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21), and v0.3.0 verbatim anchor-quote span resolution, identifier closure, and attribution seam (#24)."
       ]
     }
   ],
@@ -545,6 +545,146 @@
         "Autonomous GATED_WRITE execution over MCP without explicit operator approval."
       ],
       "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-09-QUOTE-ATTRIBUTION-SEAM",
+      "title": "Issue #24 — Verbatim Anchor-Quote Span Resolution, Identifier Closure, and Attribution Seam (v0.3.0)",
+      "objective": "Enforce deterministic NFC/quote/whitespace-bijective UTF-8 anchor span resolution with 1 bounded ModelRetry, verbatim direct-quotation verification, inline URL/DOI/arXiv identifier closure, zero-I/O upstream attribution seam with deductive Z3 proofs, and SUPPORTED-only Capacities publication filtering for augur v0.3.0.",
+      "invariants": [
+        {
+          "invariant_id": "INV-029",
+          "statement": "INV-QUOTE-001: Draft synthesis replaces LLM-guessed byte offsets with passage_id and verbatim_anchors, deterministically resolves NFC, typographic-quote, and whitespace-normalized anchors to exact raw UTF-8 [start_byte, end_byte) spans in stored_blob while rejecting ellipsis splicing, allows at most 1 bounded ModelRetry within agent_timeout_sec, and fails closed with ValueError on unresolved anchors.",
+          "verification_symbol": "augur.kernel.quotes.resolve_anchor_utf8_span"
+        },
+        {
+          "invariant_id": "INV-030",
+          "statement": "INV-QUOTE-002: Every entry in SynthesizedClaim.verbatim_quotes unioned with every inline double-quoted substring in SynthesizedClaim.statement deterministically matches a canonicalized substring of at least one verified ProvenanceSpan byte slice belonging to that claim.",
+          "verification_symbol": "augur.kernel.quotes.verify_claim_verbatim_quotes"
+        },
+        {
+          "invariant_id": "INV-031",
+          "statement": "INV-CITE-003: EpistemicDossier preserves ArchivedSourceMetadata aligned with archived_artifacts, and every inline HTTP(S) URL, DOI, or arXiv identifier extracted from SynthesizedClaim.statement belongs to the verified identifier closure of the claim's cited artifacts or VERIFIED_* cited_external_refs.",
+          "verification_symbol": "augur.kernel.quotes.verify_claim_identifier_closure"
+        },
+        {
+          "invariant_id": "INV-032",
+          "statement": "INV-CITE-004: augur.domain exposes AttributionKind, UpstreamCitationStatus, ExternalCitationRef, UpstreamCitationVerifierPort, and deductively Z3-proved clamp_citation_hop_depth and admits_claim_for_projection kernels, while secondary-hearsay direct quotations lacking a VERIFIED_PRIMARY_TEXT or VERIFIED_ABSTRACT_ONLY primary bedrock span are clamped away from ClaimDisposition.SUPPORTED.",
+          "verification_symbol": "augur.domain.citations.admits_claim_for_projection"
+        },
+        {
+          "invariant_id": "INV-033",
+          "statement": "INV-PUB-005: Capacities draft rendering, publish_dossier_to_capacities, and CLI publish preview filter strictly to claims admitted by admits_claim_for_projection and fail closed with ValueError when zero SUPPORTED claims are admitted.",
+          "verification_symbol": "augur.connectors.capacities.publish_dossier_to_capacities"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_domain_v030",
+          "owned_files": [
+            "src/augur/__init__.py",
+            "src/augur/domain/__init__.py",
+            "src/augur/domain/citations.py",
+            "src/augur/domain/ports.py",
+            "src/augur/domain/schemas.py"
+          ],
+          "contract_symbols": [
+            "augur.domain.citations.clamp_citation_hop_depth",
+            "augur.domain.citations.admits_claim_for_projection",
+            "augur.domain.citations.ExternalCitationRef",
+            "augur.domain.citations.ArchivedSourceMetadata",
+            "augur.domain.ports.UpstreamCitationVerifierPort",
+            "augur.domain.schemas.SynthesizedClaim",
+            "augur.domain.schemas.EpistemicDossier"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_kernel_v030",
+          "owned_files": [
+            "src/augur/kernel/__init__.py",
+            "src/augur/kernel/falsifier.py",
+            "src/augur/kernel/orchestrator.py",
+            "src/augur/kernel/quotes.py"
+          ],
+          "contract_symbols": [
+            "augur.kernel.quotes.resolve_anchor_utf8_span",
+            "augur.kernel.quotes.verify_claim_verbatim_quotes",
+            "augur.kernel.quotes.verify_claim_identifier_closure",
+            "augur.kernel.orchestrator.run_epistemic_research",
+            "augur.kernel.falsifier.verify_dossier_claims"
+          ],
+          "depends_on": [
+            "scope_augur_domain_v030"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_connectors_v030",
+          "owned_files": [
+            "src/augur/connectors/__init__.py",
+            "src/augur/connectors/_capacities_wire.py",
+            "src/augur/connectors/capacities.py"
+          ],
+          "contract_symbols": [
+            "augur.connectors._capacities_wire.build_draft_endpoint_and_payload",
+            "augur.connectors.capacities.publish_dossier_to_capacities"
+          ],
+          "depends_on": [
+            "scope_augur_domain_v030"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_gateway_v030",
+          "owned_files": [
+            ".github/workflows/jbc-gate.yml",
+            "blueprint.json",
+            "dossier.json",
+            "pyproject.toml",
+            "src/augur/gateway/__init__.py",
+            "src/augur/gateway/cli.py",
+            "src/augur/gateway/mcp_server.py",
+            "src/augur/gateway/sealer.py",
+            "uv.lock"
+          ],
+          "contract_symbols": [
+            "augur.gateway.cli.run_augur_cli",
+            "augur.gateway.mcp_server.build_augur_mcp_server",
+            "augur.gateway.sealer.seal_augur_workspace"
+          ],
+          "depends_on": [
+            "scope_augur_connectors_v030",
+            "scope_augur_domain_v030",
+            "scope_augur_kernel_v030"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_v030_tests",
+          "owned_files": [
+            "tests/test_bounds.py",
+            "tests/test_capacities_connector.py",
+            "tests/test_domain_contracts.py",
+            "tests/test_gateway_cli_and_mcp.py",
+            "tests/test_quotes_and_citations.py",
+            "tests/test_research_kernel.py"
+          ],
+          "contract_symbols": [
+            "test_utf8_nfc_quote_whitespace_anchor_bijective_property",
+            "test_capacities_publish_filters_supported_and_rejects_empty"
+          ],
+          "depends_on": [
+            "scope_augur_connectors_v030",
+            "scope_augur_domain_v030",
+            "scope_augur_gateway_v030",
+            "scope_augur_kernel_v030"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Importing pydantic_ai_harness or HTTP clients inside augur.domain.",
+        "Destructive Capacities DEL /object or DEL /block endpoints."
+      ],
+      "open_ambiguities": []
     }
   ],
   "mandate_dependencies": [],
@@ -784,7 +924,35 @@
       ],
       "escalated_triggers": [],
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-09-QUOTE-ATTRIBUTION-SEAM",
+      "disposition": "in_package",
+      "existing_prod_modules": 22,
+      "projected_package_modules": 24,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 6,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 14,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:d9107100e5e0b13a4a77a5dbd1ce28594a238d9d5bd3e23a7c03bf7dad43ec5b"
+  "charter_seal": "sha256:18d5a63766593a0fffbeb2ebad9c939f657379ba5f8eea7468e3b27dc7d3fe5b"
 }

@@ -46,7 +46,13 @@ from augur.connectors import (
     CapacitiesDraftPublishReceipt,
     publish_dossier_to_capacities,
 )
-from augur.domain import ConnectorPort, EpistemicDossier, MutationPosture, SearchProviderPort
+from augur.domain import (
+    ConnectorPort,
+    EpistemicDossier,
+    MutationPosture,
+    SearchProviderPort,
+    select_projectable_claims,
+)
 from augur.gateway.bedrock_runtime import (
     BedrockPortOverrides,
     BedrockRuntimePorts,
@@ -448,6 +454,7 @@ def _handle_publish(
 ) -> int:
     dossier_cp = ContainedPath.from_parts(root, str(args.dossier_rel))
     dossier = EpistemicDossier.model_validate_json(read_bounded_text(dossier_cp))
+    admitted_claims = select_projectable_claims(dossier)
     structure_arg = str(args.structure_id) if args.structure_id is not None else None
     target_date_arg = str(args.target_date) if args.target_date is not None else None
     cfg = CapacitiesConnectorConfig(
@@ -467,7 +474,7 @@ def _handle_publish(
             space_id=cfg.space_id,
             target_mode=mode,
             preview_title=preview_title,
-            claim_count=len(dossier.claims),
+            claim_count=len(admitted_claims),
             receipt=None,
         )
         _emit(stdout, dry_report.model_dump_json(indent=2))
@@ -493,7 +500,7 @@ def _handle_publish(
         space_id=cfg.space_id,
         target_mode=mode,
         preview_title=preview_title,
-        claim_count=len(dossier.claims),
+        claim_count=len(admitted_claims),
         receipt=receipt,
     )
     _emit(stdout, applied_report.model_dump_json(indent=2))

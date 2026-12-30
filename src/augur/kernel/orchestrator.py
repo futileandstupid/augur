@@ -2,7 +2,8 @@
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from typing import Annotated, Final, Self
+from dataclasses import dataclass
+from typing import Annotated, Final, Self, TypedDict, Unpack
 
 import httpx
 from bedrock.domain import (
@@ -18,35 +19,56 @@ from jezz.agents.providers import GuardedProviderModel
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
     WIRE_TUPLE_VALIDATOR,
+    BoundedInt,
     IdentifierStr,
     InstanceGuard,
     LoopBudget,
+    NonEmptyStr,
     ShortText,
     jezz_callable,
 )
-from pydantic import BaseModel, Field, model_validator
-from pydantic_ai import Agent
+from pydantic import BaseModel, ConfigDict, Field, model_validator, with_config
+from pydantic_ai import Agent, ModelRetry, RunContext, UnexpectedModelBehavior
 
 from augur.domain import (
+    ArchivedSourceMetadata,
+    AttributionKind,
     BoundedAgentTurnTimeoutSec,
     BoundedHttpTimeoutSec,
+    ConfidenceScore,
     EpistemicDossier,
+    ExternalCitationRef,
     FetchedDocument,
     SearchProviderPort,
     SearchQuery,
     SearchResultItem,
     SynthesizedClaim,
+    UpstreamCitationStatus,
+    UpstreamCitationVerifierPort,
+    WireAttributionKind,
     are_distinct_model_families,
     clamp_agent_turn_timeout_sec,
+    clamp_citation_hop_depth,
     clamp_http_timeout_sec,
     classify_model_family,
 )
 from augur.kernel.falsifier import BoundedAuditSteps, verify_dossier_claims
 from augur.kernel.providers import resolve_runtime_research_model
+from augur.kernel.quotes import (
+    extract_canonical_identifiers,
+    extract_inline_double_quotes,
+    resolve_anchor_utf8_span,
+    verify_claim_identifier_closure,
+    verify_claim_verbatim_quotes,
+)
 
 type GuardedSearchProvider = Annotated[SearchProviderPort, InstanceGuard(SearchProviderPort)]
 type GuardedArtifactLake = Annotated[ArtifactLakePort, InstanceGuard(ArtifactLakePort)]
 type GuardedHybridIndex = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort)]
+type GuardedCitationVerifier = Annotated[
+    UpstreamCitationVerifierPort,
+    InstanceGuard(UpstreamCitationVerifierPort),
+]
 type BoundedMaxSources = Annotated[int, Field(ge=1, le=25)]
 
 _MAX_SEARCH_CANDIDATE_POOL: Final[int] = 50
@@ -55,12 +77,29 @@ _MAX_SYNTHESIS_PASSAGES: Final[int] = 20
 _PASSAGE_CHUNK_TARGET_BYTES: Final[int] = 4_000
 _MAX_CHUNKS_PER_DOCUMENT: Final[int] = 24
 _CHUNK_BREAK_LOOKBACK_BYTES: Final[int] = 600
+_RUNTIME_OPTIONS_CONFIG: Final[ConfigDict] = ConfigDict(
+    extra="forbid",
+    strict=True,
+    allow_inf_nan=False,
+    arbitrary_types_allowed=True,
+)
 _SYNTHESIZER_INSTRUCTIONS: Final[str] = (
     "You are the Augur primary research synthesizer. Formulate falsifiable, evidence-backed "
-    "SynthesizedClaim entries strictly grounded in the archived ArtifactLakePort passages below. "
-    "Every ProvenanceSpan must cite an exact archived artifact_uri, artifact_sha256, and valid "
-    "[start_byte, end_byte) range within that artifact."
+    "claims strictly grounded in the archived passages below. Cite exact passage_id and copy "
+    "verbatim_anchors directly from the passage text without '...' or '…' ellipsis splicing "
+    "(emit separate anchors for non-contiguous excerpts). Every inline double-quoted substring "
+    "and inline URL, DOI, or arXiv identifier must appear verbatim in the cited passage."
 )
+
+
+@with_config(_RUNTIME_OPTIONS_CONFIG)
+class ResearchRuntimeOptions(TypedDict, total=False):
+    """Optional runtime model overrides and READ_ONLY citation verifier port (INV-CITE-004)."""
+
+    synthesizer_runtime_model: GuardedProviderModel | None
+    falsifier_runtime_model: GuardedProviderModel | None
+    citation_verifier: GuardedCitationVerifier | None
+    max_citation_hop_depth: BoundedInt
 
 
 class ResearchRunConfig(BaseModel):
@@ -91,16 +130,53 @@ class ResearchRunConfig(BaseModel):
         return self
 
 
+class DraftCandidateClaim(BaseModel):
+    """Draft claim citing ``passage_id`` and ``verbatim_anchors`` instead of byte offsets."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    claim_id: IdentifierStr
+    statement: NonEmptyStr
+    confidence: ConfidenceScore = 1.0
+    passage_id: IdentifierStr
+    verbatim_anchors: Annotated[
+        tuple[NonEmptyStr, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(min_length=1, max_length=64),
+    ]
+    verbatim_quotes: Annotated[
+        tuple[NonEmptyStr, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(max_length=128),
+    ] = ()
+    attribution_kind: WireAttributionKind = AttributionKind.PRIMARY
+    cited_external_refs: Annotated[
+        tuple[ExternalCitationRef, ...],
+        WIRE_TUPLE_VALIDATOR,
+        Field(max_length=64),
+    ] = ()
+
+
 class DraftSynthesisOutput(BaseModel):
-    """Structured claim batch emitted by the primary synthesizer prior to span verification."""
+    """Structured draft claim batch emitted prior to deterministic UTF-8 span resolution."""
 
     model_config = STRICT_FROZEN_CONFIG
 
     claims: Annotated[
-        tuple[SynthesizedClaim, ...],
+        tuple[DraftCandidateClaim, ...],
         WIRE_TUPLE_VALIDATOR,
         Field(min_length=1, max_length=128),
     ]
+
+
+@dataclass(frozen=True)
+class _ArchivedCorpusBundle:
+    """Cohesive snapshot of archived receipts, passages, source metadata, and raw UTF-8 blobs."""
+
+    receipts: tuple[ArtifactWriteReceipt, ...]
+    passages: tuple[IndexedPassage, ...]
+    source_metadata: tuple[ArchivedSourceMetadata, ...]
+    blobs_by_uri: Mapping[str, bytes]
 
 
 async def _try_fetch_non_empty_document(
@@ -183,7 +259,6 @@ async def _discover_and_fetch_documents(
     if not candidates:
         msg = f"SearchProviderPort returned zero candidate sources for query '{config.query}'."
         raise ValueError(msg)
-
     return await _collect_distinct_fetched_documents(
         candidates,
         search_provider,
@@ -257,14 +332,31 @@ def _partition_document_passages(
     return chunks
 
 
+def _build_source_metadata_entry(
+    doc: FetchedDocument,
+    receipt: ArtifactWriteReceipt,
+) -> ArchivedSourceMetadata:
+    return ArchivedSourceMetadata(
+        artifact_uri=receipt.artifact_uri,
+        artifact_sha256=receipt.sha256_hex,
+        source_url=doc.url,
+        canonical_identifiers=extract_canonical_identifiers(
+            doc.content_text[:65_536],
+            source_url=doc.url,
+        ),
+    )
+
+
 def _archive_documents_atomically(
     docs: Sequence[FetchedDocument],
     dossier_id: str,
     corpus_namespace: str,
     artifact_lake: ArtifactLakePort,
     hybrid_index: HybridIndexPort,
-) -> tuple[tuple[ArtifactWriteReceipt, ...], tuple[IndexedPassage, ...]]:
+) -> _ArchivedCorpusBundle:
     receipts_by_uri: dict[str, ArtifactWriteReceipt] = {}
+    blobs_by_uri: dict[str, bytes] = {}
+    metadata_list: list[ArchivedSourceMetadata] = []
     passages: list[IndexedPassage] = []
     for doc_idx, doc in enumerate(docs):
         encoded = doc.content_text.encode("utf-8")
@@ -272,6 +364,8 @@ def _archive_documents_atomically(
             continue
         receipt = artifact_lake.put_blob(encoded, media_type=doc.media_type)
         receipts_by_uri[receipt.artifact_uri] = receipt
+        blobs_by_uri[receipt.artifact_uri] = encoded
+        metadata_list.append(_build_source_metadata_entry(doc, receipt))
         passages.extend(
             _partition_document_passages(
                 encoded,
@@ -290,7 +384,12 @@ def _archive_documents_atomically(
             "failing closed prior to synthesis (INV-008)."
         )
         raise ValueError(msg)
-    return tuple(receipts_by_uri.values()), tuple(passages)
+    return _ArchivedCorpusBundle(
+        receipts=tuple(receipts_by_uri.values()),
+        passages=tuple(passages),
+        source_metadata=tuple(metadata_list),
+        blobs_by_uri=blobs_by_uri,
+    )
 
 
 def _verify_single_span_against_lake(
@@ -298,7 +397,7 @@ def _verify_single_span_against_lake(
     receipts_by_uri: Mapping[str, ArtifactWriteReceipt],
     artifact_lake: ArtifactLakePort,
     owner_label: str,
-) -> None:
+) -> bytes:
     receipt = receipts_by_uri.get(span.artifact_uri)
     if receipt is None:
         msg = f"{owner_label} cites unarchived artifact URI '{span.artifact_uri}' (INV-008)."
@@ -319,6 +418,7 @@ def _verify_single_span_against_lake(
             f"blob byte range (0..{len(stored_blob)}) for '{span.artifact_uri}' (INV-008)."
         )
         raise ValueError(msg)
+    return stored_blob
 
 
 def _lexical_overlap_score(query_terms: frozenset[str], text: str) -> int:
@@ -365,16 +465,267 @@ def _format_synthesis_prompt(query: str, passages: Sequence[IndexedPassage]) -> 
     blocks = [
         f"Research Query: {query}",
         "",
-        "Archived Evidence Passages (cite exact artifact_uri, artifact_sha256, and byte ranges):",
+        "Archived Evidence Passages (cite exact passage_id and verbatim_anchors):",
     ]
     for passage in passages:
         sp = passage.provenance
         blocks.append(
             f"- passage_id={passage.passage_id} | artifact_uri={sp.artifact_uri} | "
-            f"artifact_sha256={sp.artifact_sha256} | valid_bytes={sp.start_byte}..{sp.end_byte}\n"
+            f"artifact_sha256={sp.artifact_sha256}\n"
             f"  content: {passage.text}"
         )
     return "\n".join(blocks)
+
+
+def _resolve_single_passage_anchor(
+    blob: bytes,
+    passage: IndexedPassage,
+    anchor: str,
+) -> ProvenanceSpan:
+    sp = passage.provenance
+    try:
+        start_byte, end_byte = resolve_anchor_utf8_span(
+            blob,
+            anchor,
+            window_start_byte=sp.start_byte,
+            window_end_byte=sp.end_byte,
+        )
+    except ValueError as exc:
+        if "not found" not in str(exc):
+            raise
+        start_byte, end_byte = resolve_anchor_utf8_span(blob, anchor)
+    return ProvenanceSpan(
+        artifact_uri=sp.artifact_uri,
+        artifact_sha256=sp.artifact_sha256,
+        start_byte=start_byte,
+        end_byte=end_byte,
+    )
+
+
+def _sanitize_draft_external_refs(
+    refs: tuple[ExternalCitationRef, ...],
+) -> tuple[ExternalCitationRef, ...]:
+    return tuple(
+        ref.model_copy(
+            update={
+                "status": UpstreamCitationStatus.UNVERIFIED_HEARSAY,
+                "resolved_artifact_uri": None,
+                "resolved_artifact_sha256": None,
+            }
+        )
+        for ref in refs
+    )
+
+
+def _resolve_draft_claims(
+    draft_output: DraftSynthesisOutput,
+    passages_by_id: Mapping[str, IndexedPassage],
+    bundle: _ArchivedCorpusBundle,
+    *,
+    check_identifier_closure: bool,
+) -> tuple[SynthesizedClaim, ...]:
+    resolved_claims: list[SynthesizedClaim] = []
+    for draft in draft_output.claims:
+        passage = passages_by_id.get(draft.passage_id)
+        if passage is None:
+            msg = (
+                f"Draft claim '{draft.claim_id}' cites unknown passage_id "
+                f"'{draft.passage_id}' across available anchor passages (INV-QUOTE-001)."
+            )
+            raise ValueError(msg)
+        blob = bundle.blobs_by_uri.get(passage.provenance.artifact_uri)
+        if blob is None:
+            msg = f"Missing archived blob for '{passage.provenance.artifact_uri}'."
+            raise ValueError(msg)
+        spans = tuple(
+            _resolve_single_passage_anchor(blob, passage, anchor)
+            for anchor in draft.verbatim_anchors
+        )
+        claim = SynthesizedClaim(
+            claim_id=draft.claim_id,
+            statement=draft.statement,
+            confidence=draft.confidence,
+            provenance_spans=spans,
+            verbatim_quotes=draft.verbatim_quotes,
+            attribution_kind=draft.attribution_kind,
+            cited_external_refs=_sanitize_draft_external_refs(draft.cited_external_refs),
+        )
+        verify_claim_verbatim_quotes(claim, bundle.blobs_by_uri)
+        if check_identifier_closure:
+            verify_claim_identifier_closure(claim, bundle.source_metadata, bundle.blobs_by_uri)
+        resolved_claims.append(claim)
+    return tuple(resolved_claims)
+
+
+async def _run_bounded_synthesis(
+    synth_model: GuardedProviderModel,
+    prompt: str,
+    passages_by_id: Mapping[str, IndexedPassage],
+    bundle: _ArchivedCorpusBundle,
+    clamped_agent_timeout: int,
+    *,
+    check_identifier_closure: bool,
+) -> tuple[SynthesizedClaim, ...]:
+    last_errors: list[ValueError] = []
+    resolved_holder: list[tuple[SynthesizedClaim, ...]] = []
+    synth_agent: Agent[None, DraftSynthesisOutput] = Agent(
+        synth_model,
+        output_type=DraftSynthesisOutput,
+        instructions=_SYNTHESIZER_INSTRUCTIONS,
+        retries=1,
+    )
+
+    @synth_agent.output_validator
+    def _validate_anchors_and_quotes(
+        ctx: RunContext[None],
+        output: DraftSynthesisOutput,
+    ) -> DraftSynthesisOutput:
+        try:
+            resolved = _resolve_draft_claims(
+                output,
+                passages_by_id,
+                bundle,
+                check_identifier_closure=check_identifier_closure,
+            )
+        except ValueError as exc:
+            last_errors.append(exc)
+            if ctx.retry < 1:
+                raise ModelRetry(str(exc)) from exc
+            raise
+        resolved_holder.clear()
+        resolved_holder.append(resolved)
+        return output
+
+    try:
+        async with asyncio.timeout(float(clamped_agent_timeout)):
+            _ = await synth_agent.run(prompt)
+    except UnexpectedModelBehavior as exc:
+        if last_errors:
+            raise last_errors[-1] from exc
+        msg = f"Synthesizer anchor output validation failed after 1 retry: {exc}"
+        raise ValueError(msg) from exc
+    return resolved_holder[-1]
+
+
+def _bind_verified_ref_primary_spans(
+    claim: SynthesizedClaim,
+    resolved_by_id: Mapping[str, ExternalCitationRef],
+    blobs_by_uri: Mapping[str, bytes],
+) -> SynthesizedClaim:
+    direct_quotes = (*extract_inline_double_quotes(claim.statement), *claim.verbatim_quotes)
+    updated_refs: list[ExternalCitationRef] = []
+    extra_spans: list[ProvenanceSpan] = []
+    primary_statuses = {
+        UpstreamCitationStatus.VERIFIED_PRIMARY_TEXT,
+        UpstreamCitationStatus.VERIFIED_ABSTRACT_ONLY,
+    }
+    for raw_ref in claim.cited_external_refs:
+        ref = resolved_by_id.get(raw_ref.ref_id, raw_ref)
+        uri, sha = ref.resolved_artifact_uri, ref.resolved_artifact_sha256
+        if ref.status in primary_statuses and uri is not None and sha is not None:
+            p_blob = blobs_by_uri.get(uri)
+            if p_blob is None:
+                ref = ref.model_copy(update={"status": UpstreamCitationStatus.UNVERIFIED_HEARSAY})
+            elif direct_quotes:
+                try:
+                    matched = [resolve_anchor_utf8_span(p_blob, q) for q in direct_quotes]
+                except ValueError:
+                    ref = ref.model_copy(
+                        update={"status": UpstreamCitationStatus.PHANTOM_OR_MISQUOTED}
+                    )
+                else:
+                    extra_spans.extend(
+                        ProvenanceSpan(
+                            artifact_uri=uri,
+                            artifact_sha256=sha,
+                            start_byte=s,
+                            end_byte=e,
+                        )
+                        for s, e in matched
+                    )
+        updated_refs.append(ref)
+    merged_spans = (*claim.provenance_spans, *extra_spans)[:128]
+    return claim.model_copy(
+        update={
+            "provenance_spans": merged_spans,
+            "cited_external_refs": tuple(updated_refs),
+        }
+    )
+
+
+def _collect_unique_external_refs(
+    claims: Sequence[SynthesizedClaim],
+) -> tuple[ExternalCitationRef, ...]:
+    seen_ids: set[str] = set()
+    unique: list[ExternalCitationRef] = []
+    for claim in claims:
+        for ref in claim.cited_external_refs:
+            if ref.ref_id not in seen_ids:
+                seen_ids.add(ref.ref_id)
+                unique.append(ref)
+    return tuple(unique)
+
+
+async def _verify_external_citations_if_configured(
+    claims: tuple[SynthesizedClaim, ...],
+    bundle: _ArchivedCorpusBundle,
+    artifact_lake: ArtifactLakePort,
+    hybrid_index: HybridIndexPort,
+    verifier: UpstreamCitationVerifierPort | None,
+    hop_depth: int,
+) -> tuple[tuple[SynthesizedClaim, ...], _ArchivedCorpusBundle]:
+    unique_refs = _collect_unique_external_refs(claims)
+    if verifier is None or not unique_refs:
+        return claims, bundle
+    clamped_hops = clamp_citation_hop_depth(hop_depth)
+    resolved_refs, new_receipts, new_passages = await verifier.verify_citations(
+        unique_refs,
+        artifact_lake,
+        hybrid_index,
+        max_hop_depth=clamped_hops,
+    )
+    receipts_by_uri = {r.artifact_uri: r for r in bundle.receipts}
+    blobs_by_uri = dict(bundle.blobs_by_uri)
+    for new_rec in new_receipts:
+        stored = artifact_lake.get_blob(new_rec.sha256_hex)
+        if not verify_content_sha256(stored, new_rec.sha256_hex):
+            msg = f"Citation verifier blob SHA-256 mismatch for '{new_rec.artifact_uri}'."
+            raise ValueError(msg)
+        receipts_by_uri[new_rec.artifact_uri] = new_rec
+        blobs_by_uri[new_rec.artifact_uri] = stored
+    valid_extra_passages = tuple(
+        p for p in new_passages if p.provenance.artifact_uri in receipts_by_uri
+    )
+    resolved_by_id = {r.ref_id: r for r in resolved_refs}
+    enriched_claims = tuple(
+        _bind_verified_ref_primary_spans(c, resolved_by_id, blobs_by_uri) for c in claims
+    )
+    updated_bundle = _ArchivedCorpusBundle(
+        receipts=tuple(receipts_by_uri.values()),
+        passages=(*bundle.passages, *valid_extra_passages),
+        source_metadata=bundle.source_metadata,
+        blobs_by_uri=blobs_by_uri,
+    )
+    return enriched_claims, updated_bundle
+
+
+def _verify_all_claim_closures_and_spans(
+    claims: Sequence[SynthesizedClaim],
+    bundle: _ArchivedCorpusBundle,
+    artifact_lake: ArtifactLakePort,
+) -> dict[str, ArtifactWriteReceipt]:
+    receipts_by_uri = {r.artifact_uri: r for r in bundle.receipts}
+    for claim in claims:
+        for span in claim.provenance_spans:
+            _ = _verify_single_span_against_lake(
+                span,
+                receipts_by_uri,
+                artifact_lake,
+                f"Claim '{claim.claim_id}'",
+            )
+        verify_claim_verbatim_quotes(claim, bundle.blobs_by_uri)
+        verify_claim_identifier_closure(claim, bundle.source_metadata, bundle.blobs_by_uri)
+    return receipts_by_uri
 
 
 @jezz_callable
@@ -384,12 +735,16 @@ async def run_epistemic_research(
     search_provider: GuardedSearchProvider,
     artifact_lake: GuardedArtifactLake,
     hybrid_index: GuardedHybridIndex,
-    synthesizer_runtime_model: GuardedProviderModel | None = None,
-    falsifier_runtime_model: GuardedProviderModel | None = None,
+    **options: Unpack[ResearchRuntimeOptions],
 ) -> EpistemicDossier:
-    """Archive sources to bedrock lake + index, synthesize, verify spans, and falsify claims."""
+    """Archive sources to bedrock lake + index, resolve verbatim anchors, and falsify claims."""
+    synthesizer_runtime_model = options.get("synthesizer_runtime_model")
+    falsifier_runtime_model = options.get("falsifier_runtime_model")
+    citation_verifier = options.get("citation_verifier")
+    max_citation_hop_depth = options.get("max_citation_hop_depth", 1)
+
     docs = await _discover_and_fetch_documents(config, search_provider)
-    receipts, passages = _archive_documents_atomically(
+    bundle = _archive_documents_atomically(
         docs,
         config.dossier_id,
         config.corpus_namespace,
@@ -400,7 +755,7 @@ async def run_epistemic_research(
         hybrid_index,
         config.corpus_namespace,
         config.query,
-        passages,
+        bundle.passages,
     )
     clamped_agent_timeout = clamp_agent_turn_timeout_sec(config.agent_timeout_sec)
     synth_model = resolve_runtime_research_model(
@@ -408,29 +763,32 @@ async def run_epistemic_research(
         injected_model=synthesizer_runtime_model,
         timeout_sec=clamped_agent_timeout,
     )
-    synth_agent: Agent[None, DraftSynthesisOutput] = Agent(
-        synth_model,
-        output_type=DraftSynthesisOutput,
-        instructions=_SYNTHESIZER_INSTRUCTIONS,
-    )
     prompt = _format_synthesis_prompt(config.query, synthesis_passages)
-    async with asyncio.timeout(float(clamped_agent_timeout)):
-        synth_run = await synth_agent.run(prompt)
-    draft_claims = synth_run.output.claims
-
-    receipts_by_uri = {r.artifact_uri: r for r in receipts}
-    for claim in draft_claims:
-        for span in claim.provenance_spans:
-            _verify_single_span_against_lake(
-                span,
-                receipts_by_uri,
-                artifact_lake,
-                f"Claim '{claim.claim_id}'",
-            )
-
+    passages_by_id = {p.passage_id: p for p in bundle.passages}
+    synthesized_claims = await _run_bounded_synthesis(
+        synth_model,
+        prompt,
+        passages_by_id,
+        bundle,
+        clamped_agent_timeout,
+        check_identifier_closure=(citation_verifier is None),
+    )
+    final_claims, final_bundle = await _verify_external_citations_if_configured(
+        synthesized_claims,
+        bundle,
+        artifact_lake,
+        hybrid_index,
+        citation_verifier,
+        max_citation_hop_depth,
+    )
+    receipts_by_uri = _verify_all_claim_closures_and_spans(
+        final_claims,
+        final_bundle,
+        artifact_lake,
+    )
     verdicts = await verify_dossier_claims(
-        draft_claims,
-        passages,
+        final_claims,
+        final_bundle.passages,
         synthesizer_model=config.synthesizer_model,
         reviewer_model=config.falsifier_model,
         reviewer_runtime_model=falsifier_runtime_model,
@@ -439,19 +797,19 @@ async def run_epistemic_research(
     )
     for verdict in verdicts:
         for c_span in verdict.contradicting_spans:
-            _verify_single_span_against_lake(
+            _ = _verify_single_span_against_lake(
                 c_span,
                 receipts_by_uri,
                 artifact_lake,
                 f"Verdict '{verdict.claim_id}'",
             )
-
     return EpistemicDossier(
         dossier_id=config.dossier_id,
         query=config.query,
         synthesizer_model=config.synthesizer_model,
         falsifier_model=config.falsifier_model,
-        archived_artifacts=receipts,
-        claims=draft_claims,
+        archived_artifacts=final_bundle.receipts,
+        claims=final_claims,
         verdicts=verdicts,
+        source_metadata=final_bundle.source_metadata,
     )

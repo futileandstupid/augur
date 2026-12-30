@@ -1,12 +1,19 @@
-"""Hexagonal port protocols for dual-plane capability connectors and search providers."""
+"""Hexagonal port protocols for dual-plane connectors, search, and upstream citation verifiers."""
 
 from typing import Annotated, Protocol, runtime_checkable
 
 from alloy.domain import ValidatedCoreEnvelope
+from bedrock.domain import (
+    ArtifactLakePort,
+    ArtifactWriteReceipt,
+    HybridIndexPort,
+    IndexedPassage,
+)
 from jezz.guards import IdentifierStr, ShortText
 from pydantic import Field
 
 from augur.domain.bounds import BoundedHttpTimeoutSec
+from augur.domain.citations import BoundedCitationHopDepth, ExternalCitationRef
 from augur.domain.schemas import (
     BoundConnectorCapability,
     ConnectorCapabilitySpec,
@@ -16,6 +23,11 @@ from augur.domain.schemas import (
 )
 
 type BoundedIngestBatchLimit = Annotated[int, Field(ge=1, le=500)]
+type CitationVerificationOutput = tuple[
+    tuple[ExternalCitationRef, ...],
+    tuple[ArtifactWriteReceipt, ...],
+    tuple[IndexedPassage, ...],
+]
 
 
 @runtime_checkable
@@ -59,4 +71,20 @@ class SearchProviderPort(Protocol):
         timeout_sec: BoundedHttpTimeoutSec = 15,
     ) -> FetchedDocument:
         """Fetch and normalize document text for content-addressed archival."""
+        ...
+
+
+@runtime_checkable
+class UpstreamCitationVerifierPort(Protocol):
+    """READ_ONLY bibliographic and primary-text citation verification port (INV-CITE-004)."""
+
+    async def verify_citations(
+        self,
+        citations: tuple[ExternalCitationRef, ...],
+        artifact_lake: ArtifactLakePort,
+        hybrid_index: HybridIndexPort,
+        *,
+        max_hop_depth: BoundedCitationHopDepth = 1,
+    ) -> CitationVerificationOutput:
+        """Resolve upstream citations within <= 1 hop and archive primary or abstract blobs."""
         ...
