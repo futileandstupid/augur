@@ -1,7 +1,7 @@
 {
   "charter_id": "CHR-AUGUR-01",
   "title": "Augur General Research Kernel, Dual-Plane ConnectorPort, and Capacities v2 Connector",
-  "vision": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store integration, cross-family claim falsification lens, non-destructive Capacities REST API 2.0 connector aligned with live OpenAPI v2, declarative BedrockManifest AWS S3/DynamoDB/LanceDB gateway runtime, and verbatim anchor-quote span resolution with upstream citation attribution seam.",
+  "vision": "Domain-agnostic general research agent kernel, Monty CodeMode sandbox firewall, bedrock content-addressed provenance store and corpus graph integration, cross-family claim falsification lens, non-destructive Capacities REST API 2.0 connector aligned with live OpenAPI v2, declarative BedrockManifest AWS S3/DynamoDB/LanceDB gateway runtime, verbatim anchor-quote span resolution with upstream citation attribution seam, and 3-pass checkpointed epistemic graph compiler with corpus correlation.",
   "reality_probe": {
     "detected_manifests": [
       "pyproject.toml"
@@ -9,7 +9,7 @@
     "detected_languages": [
       "python"
     ],
-    "existing_prod_modules": 22,
+    "existing_prod_modules": 24,
     "declared_dependencies": [
       "alloy",
       "bedrock",
@@ -32,7 +32,7 @@
     "missing_binaries": [],
     "verified_packages": [],
     "missing_packages": [],
-    "evidence_digest": "sha256:b275d6548b9c7f018626b7a72174a89cec8feb29ed76e53ddf34729b9c84e57d"
+    "evidence_digest": "sha256:6da94fa99641ae590904fc28f86e32e9d62d77953f85715561b31c0dc8258aae"
   },
   "detected_triggers": [
     "constrained_domain",
@@ -42,23 +42,23 @@
   "resolutions": [
     {
       "axis": "domain_ontology",
-      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan and ArchivedSourceMetadata closure across cas:// and s3:// URIs, ExternalCitationRef and UpstreamCitationVerifierPort attribution seam, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort.",
+      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan and ArchivedSourceMetadata closure across cas:// and s3:// URIs, ExternalCitationRef and UpstreamCitationVerifierPort attribution seam, closed 8-node/16-edge GraphNode and GraphEdge epistemic ontology with bedrock CorpusGraphPort bijection and Z3 FactSubtype classification, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort.",
       "decided_constraints": [
-        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan and ArchivedSourceMetadata closure across cas:// and s3:// URIs, ExternalCitationRef and UpstreamCitationVerifierPort attribution seam, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort."
+        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan and ArchivedSourceMetadata closure across cas:// and s3:// URIs, ExternalCitationRef and UpstreamCitationVerifierPort attribution seam, closed 8-node/16-edge GraphNode and GraphEdge epistemic ontology with bedrock CorpusGraphPort bijection and Z3 FactSubtype classification, MontyResourceEnvelope with Z3 posture-rank admission, and SearchProviderPort."
       ]
     },
     {
       "axis": "hazard_mutation_policy",
-      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY upstream citation verification, SUPPORTED-only Capacities draft projection, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints.",
+      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY upstream citation verification, OperationalStatePort checkpointed window compilation, mandatory SCOPED_BY inheritance on FactNode promotion, SUPPORTED-only Capacities draft projection, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints.",
       "decided_constraints": [
-        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY upstream citation verification, SUPPORTED-only Capacities draft projection, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints."
+        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY upstream citation verification, OperationalStatePort checkpointed window compilation, mandatory SCOPED_BY inheritance on FactNode promotion, SUPPORTED-only Capacities draft projection, optimistic revision checks on GATED_WRITE patch, and structural omission of Capacities DEL endpoints."
       ]
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21), and v0.3.0 verbatim anchor-quote span resolution, identifier closure, and attribution seam (#24).",
+      "summary": "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21), v0.3.0 verbatim anchor-quote span resolution and attribution seam (#24), and v0.4.0 8-node/16-edge epistemic graph compiler, outline renderer, and corpus correlator (#26).",
       "decided_constraints": [
-        "Five core compartment slices (domain, sandbox, connectors, kernel, gateway) plus Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21), and v0.3.0 verbatim anchor-quote span resolution, identifier closure, and attribution seam (#24)."
+        "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 alignment (#15), BedrockManifest AWS S3/DynamoDB/LanceDB gateway wiring (#16), v0.2.2 polymorphic capacities_publish_draft wire payload boundary (#21), v0.3.0 verbatim anchor-quote span resolution and attribution seam (#24), and v0.4.0 8-node/16-edge epistemic graph compiler, outline renderer, and corpus correlator (#26)."
       ]
     }
   ],
@@ -685,6 +685,139 @@
         "Destructive Capacities DEL /object or DEL /block endpoints."
       ],
       "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-DOCUMENT-GRAPH-COMPILER",
+      "title": "Issue #26 — 8-Node/16-Edge Epistemic Graph Algebra, 3-Pass Compiler, Outline Renderer, and Corpus Correlator (v0.4.0)",
+      "objective": "Upgrade augur to bedrock v0.2.0, implement closed 8-node/16-edge epistemic graph ontology with lossless bedrock bijection, deductive Z3 FactSubtype classification, zero-LLM hierarchical outline renderer, 3-pass checkpointed document compiler, cross-document corpus correlator, CLI and MCP surfaces, and hermetic 5-document crucible for augur v0.4.0.",
+      "invariants": [
+        {
+          "invariant_id": "INV-034",
+          "statement": "INV-GRAPH-001: augur.domain defines the closed 8-node GraphNode union and 16-edge GraphEdge algebra with zero agent-runtime imports, deterministic alloy UUIDv5 derivation, and total round-trip bijection across bedrock GraphVertexRecord, GraphEdgeRecord, and StoredDocumentSubgraph.",
+          "verification_symbol": "augur.domain.graph_schema.hydrate_document_graph"
+        },
+        {
+          "invariant_id": "INV-035",
+          "statement": "INV-GRAPH-002: CompiledDocumentGraph enforces a single-rooted acyclic CONTAINS_SECTION tree with monotonic child byte containment, complete StatementNode and EventNode reachability from document_root, non-orphan ScopeNode attachment, and deterministic zero-LLM outline rendering.",
+          "verification_symbol": "augur.domain.outline.render_document_outline"
+        },
+        {
+          "invariant_id": "INV-036",
+          "statement": "INV-GRAPH-003: The 3-pass streaming compiler segments hierarchical SectionNode spines and DocumentSymbolTables, compiles <= 6000-byte leaf windows with verbatim UTF-8 anchor resolution and OperationalStatePort checkpoints that resume to byte-identical subgraphs, and links coreferences and late-section caveats.",
+          "verification_symbol": "augur.compiler.linker.compile_and_persist_document"
+        },
+        {
+          "invariant_id": "INV-037",
+          "statement": "INV-GRAPH-004: Corpus correlation fuses canonical entity equivalence classes via SAME_ENTITY_AS, contracts directed DERIVES_FROM_OR_CITES chains to independent root witnesses, enforces distinct-family adjudication and mandatory SCOPED_BY inheritance onto promoted FactNodes, and classifies FactSubtype via deductively Z3-proved classify_fact_subtype_rank.",
+          "verification_symbol": "augur.domain.graph_schema.classify_fact_subtype_rank"
+        },
+        {
+          "invariant_id": "INV-038",
+          "statement": "INV-GRAPH-005: Gateway runtime binds LocalSqliteCorpusGraph and AwsDynamoS3CorpusGraph, exposes compile-doc, outline, and correlate CLI commands and MCP tools while preserving EpistemicDossier backward compatibility, and passes the hermetic 5-document crucible suite.",
+          "verification_symbol": "augur.compiler.correlator.correlate_corpus_graphs"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_domain_v040",
+          "owned_files": [
+            "src/augur/__init__.py",
+            "src/augur/domain/__init__.py",
+            "src/augur/domain/_graph_codec.py",
+            "src/augur/domain/graph_schema.py",
+            "src/augur/domain/outline.py",
+            "src/augur/domain/ports.py"
+          ],
+          "contract_symbols": [
+            "augur.domain.graph_schema.classify_fact_subtype_rank",
+            "augur.domain.graph_schema.dehydrate_document_graph",
+            "augur.domain.graph_schema.hydrate_document_graph",
+            "augur.domain.outline.render_document_outline",
+            "augur.domain.ports.VertexBlockingIndexPort"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_compiler_v040",
+          "owned_files": [
+            "src/augur/compiler/__init__.py",
+            "src/augur/compiler/_adjudication.py",
+            "src/augur/compiler/_extractors.py",
+            "src/augur/compiler/correlator.py",
+            "src/augur/compiler/linker.py",
+            "src/augur/compiler/spine.py",
+            "src/augur/compiler/window_compiler.py"
+          ],
+          "contract_symbols": [
+            "augur.compiler.correlator.correlate_corpus_graphs",
+            "augur.compiler.linker.compile_and_persist_document",
+            "augur.compiler.spine.segment_document_spine",
+            "augur.compiler.window_compiler.compile_document_windows"
+          ],
+          "depends_on": [
+            "scope_augur_domain_v040"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_gateway_v040",
+          "owned_files": [
+            ".github/workflows/jbc-gate.yml",
+            "AGENTS.md",
+            "README.md",
+            "blueprint.json",
+            "dossier.json",
+            "pyproject.toml",
+            "src/augur/gateway/__init__.py",
+            "src/augur/gateway/_cli_graph.py",
+            "src/augur/gateway/_mcp_graph.py",
+            "src/augur/gateway/bedrock_runtime.py",
+            "src/augur/gateway/cli.py",
+            "src/augur/gateway/mcp_server.py",
+            "src/augur/gateway/sealer.py",
+            "uv.lock"
+          ],
+          "contract_symbols": [
+            "augur.gateway.bedrock_runtime.resolve_bedrock_runtime_ports",
+            "augur.gateway.cli.run_augur_cli",
+            "augur.gateway.mcp_server.build_augur_mcp_server",
+            "augur.gateway.sealer.seal_augur_workspace"
+          ],
+          "depends_on": [
+            "scope_augur_compiler_v040",
+            "scope_augur_domain_v040"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_v040_tests",
+          "owned_files": [
+            "tests/fixtures/crucible/doc01_corvette_z06_lt6.md",
+            "tests/fixtures/crucible/doc02_rfc9000_quic.txt",
+            "tests/fixtures/crucible/doc03_propublica_501c4_dark_money.md",
+            "tests/fixtures/crucible/doc04_arxiv_2605_07723_hallucinated_citations.md",
+            "tests/fixtures/crucible/doc05_crs_r40183_501c4_campaign_activity.md",
+            "tests/test_compiler_and_correlator.py",
+            "tests/test_crucible_corpus.py",
+            "tests/test_gateway_cli_and_mcp.py",
+            "tests/test_graph_domain_and_outline.py"
+          ],
+          "contract_symbols": [
+            "test_crucible_five_document_compilation_and_dark_money_correlation",
+            "test_graph_node_and_edge_bedrock_bijection_property"
+          ],
+          "depends_on": [
+            "scope_augur_compiler_v040",
+            "scope_augur_domain_v040",
+            "scope_augur_gateway_v040"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Importing pydantic_ai or pydantic_ai_harness inside augur.domain.",
+        "Destructive Capacities DEL /object or DEL /block endpoints."
+      ],
+      "open_ambiguities": []
     }
   ],
   "mandate_dependencies": [],
@@ -692,14 +825,14 @@
     {
       "mandate_id": "MND-AUGUR-01-DOMAIN",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 5,
+      "projected_compartment_modules": 6,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 11,
+      "inbound_core_importers": 12,
       "is_zero_fan_in_satellite": false,
       "public_api_sufficient": false,
       "net_new_runtime_deps": [],
@@ -720,8 +853,8 @@
     {
       "mandate_id": "MND-AUGUR-02-SANDBOX",
       "disposition": "workspace_compartment",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -751,8 +884,8 @@
     {
       "mandate_id": "MND-AUGUR-03-CONNECTORS",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -782,11 +915,11 @@
     {
       "mandate_id": "MND-AUGUR-04-KERNEL",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 5,
+      "projected_compartment_modules": 6,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
       "inbound_core_importers": 2,
@@ -813,8 +946,8 @@
     {
       "mandate_id": "MND-AUGUR-05-GATEWAY",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
@@ -841,8 +974,8 @@
     {
       "mandate_id": "MND-AUGUR-06-CAPACITIES-V2",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -872,8 +1005,8 @@
     {
       "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
@@ -900,8 +1033,8 @@
     {
       "mandate_id": "MND-AUGUR-08-PUBLISH-WIRE-INV028",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
-      "projected_package_modules": 22,
+      "existing_prod_modules": 24,
+      "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 5,
@@ -928,14 +1061,42 @@
     {
       "mandate_id": "MND-AUGUR-09-QUOTE-ATTRIBUTION-SEAM",
       "disposition": "in_package",
-      "existing_prod_modules": 22,
+      "existing_prod_modules": 24,
       "projected_package_modules": 24,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 6,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 14,
+      "inbound_core_importers": 15,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-DOCUMENT-GRAPH-COMPILER",
+      "disposition": "in_package",
+      "existing_prod_modules": 24,
+      "projected_package_modules": 36,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 9,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 12,
       "is_zero_fan_in_satellite": false,
       "public_api_sufficient": false,
       "net_new_runtime_deps": [],
@@ -954,5 +1115,5 @@
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:18d5a63766593a0fffbeb2ebad9c939f657379ba5f8eea7468e3b27dc7d3fe5b"
+  "charter_seal": "sha256:7bf73ac773b3ca85410238c2a0984851d31657913d2ed019de6b77b12ceaa337"
 }

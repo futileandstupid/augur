@@ -389,6 +389,35 @@
         "test_utf8_nfc_quote_whitespace_anchor_bijective_property",
         "test_capacities_publish_filters_supported_and_rejects_empty"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-10-DOCUMENT-GRAPH-COMPILER",
+      "title": "Issue #26 — 8-Node/16-Edge Epistemic Graph Algebra, 3-Pass Compiler, Outline Renderer, and Corpus Correlator (v0.4.0)",
+      "artifact_digest": "ccf3845426928e791336e316f6c5d5014d8438b58b719b8605ec5dad6db7b423",
+      "invariants": [
+        "INV-034 (augur.domain.graph_schema.hydrate_document_graph): INV-GRAPH-001: augur.domain defines the closed 8-node GraphNode union and 16-edge GraphEdge algebra with zero agent-runtime imports, deterministic alloy UUIDv5 derivation, and total round-trip bijection across bedrock GraphVertexRecord, GraphEdgeRecord, and StoredDocumentSubgraph.",
+        "INV-035 (augur.domain.outline.render_document_outline): INV-GRAPH-002: CompiledDocumentGraph enforces a single-rooted acyclic CONTAINS_SECTION tree with monotonic child byte containment, complete StatementNode and EventNode reachability from document_root, non-orphan ScopeNode attachment, and deterministic zero-LLM outline rendering.",
+        "INV-036 (augur.compiler.linker.compile_and_persist_document): INV-GRAPH-003: The 3-pass streaming compiler segments hierarchical SectionNode spines and DocumentSymbolTables, compiles <= 6000-byte leaf windows with verbatim UTF-8 anchor resolution and OperationalStatePort checkpoints that resume to byte-identical subgraphs, and links coreferences and late-section caveats.",
+        "INV-037 (augur.domain.graph_schema.classify_fact_subtype_rank): INV-GRAPH-004: Corpus correlation fuses canonical entity equivalence classes via SAME_ENTITY_AS, contracts directed DERIVES_FROM_OR_CITES chains to independent root witnesses, enforces distinct-family adjudication and mandatory SCOPED_BY inheritance onto promoted FactNodes, and classifies FactSubtype via deductively Z3-proved classify_fact_subtype_rank.",
+        "INV-038 (augur.compiler.correlator.correlate_corpus_graphs): INV-GRAPH-005: Gateway runtime binds LocalSqliteCorpusGraph and AwsDynamoS3CorpusGraph, exposes compile-doc, outline, and correlate CLI commands and MCP tools while preserving EpistemicDossier backward compatibility, and passes the hermetic 5-document crucible suite."
+      ],
+      "contract_symbols": [
+        "augur.domain.graph_schema.classify_fact_subtype_rank",
+        "augur.domain.graph_schema.dehydrate_document_graph",
+        "augur.domain.graph_schema.hydrate_document_graph",
+        "augur.domain.outline.render_document_outline",
+        "augur.domain.ports.VertexBlockingIndexPort",
+        "augur.compiler.correlator.correlate_corpus_graphs",
+        "augur.compiler.linker.compile_and_persist_document",
+        "augur.compiler.spine.segment_document_spine",
+        "augur.compiler.window_compiler.compile_document_windows",
+        "augur.gateway.bedrock_runtime.resolve_bedrock_runtime_ports",
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "augur.gateway.sealer.seal_augur_workspace",
+        "test_crucible_five_document_compilation_and_dark_money_correlation",
+        "test_graph_node_and_edge_bedrock_bijection_property"
+      ]
     }
   ],
   "architectural_notes": [],

@@ -17,6 +17,19 @@
       "redline_status": "existing"
     },
     {
+      "room_id": "augur/compiler",
+      "label": "compiler",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 7,
+      "max_modules": 35,
+      "public_symbol_count": 35,
+      "breaker_count": 27,
+      "topological_rank": 1,
+      "redline_status": "existing"
+    },
+    {
       "room_id": "augur/connectors",
       "label": "connectors",
       "member_id": ".",
@@ -35,11 +48,11 @@
       "member_id": ".",
       "language": "python",
       "wall_rating": "compartment_wall",
-      "module_count": 6,
+      "module_count": 9,
       "max_modules": 35,
-      "public_symbol_count": 33,
-      "breaker_count": 26,
-      "topological_rank": 2,
+      "public_symbol_count": 78,
+      "breaker_count": 66,
+      "topological_rank": 3,
       "redline_status": "existing"
     },
     {
@@ -48,10 +61,10 @@
       "member_id": ".",
       "language": "python",
       "wall_rating": "compartment_wall",
-      "module_count": 5,
+      "module_count": 7,
       "max_modules": 35,
-      "public_symbol_count": 16,
-      "breaker_count": 16,
+      "public_symbol_count": 29,
+      "breaker_count": 28,
       "topological_rank": 0,
       "redline_status": "existing"
     },
@@ -65,7 +78,7 @@
       "max_modules": 35,
       "public_symbol_count": 19,
       "breaker_count": 16,
-      "topological_rank": 1,
+      "topological_rank": 2,
       "redline_status": "existing"
     },
     {
@@ -89,6 +102,13 @@
       "adjacent_room_id": "",
       "rating": "package_lobby",
       "thickness_px": 1
+    },
+    {
+      "wall_id": "wall:augur/compiler:envelope",
+      "room_id": "augur/compiler",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
     },
     {
       "wall_id": "wall:augur/connectors:envelope",
@@ -133,9 +153,30 @@
       "thickness_px": 2
     },
     {
+      "wall_id": "wall:augur/compiler|augur/domain",
+      "room_id": "augur/compiler",
+      "adjacent_room_id": "augur/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/compiler|augur/kernel",
+      "room_id": "augur/compiler",
+      "adjacent_room_id": "augur/kernel",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
       "wall_id": "wall:augur/connectors|augur/domain",
       "room_id": "augur/connectors",
       "adjacent_room_id": "augur/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:augur/compiler|augur/gateway",
+      "room_id": "augur/compiler",
+      "adjacent_room_id": "augur/gateway",
       "rating": "compartment_wall",
       "thickness_px": 2
     },
@@ -177,9 +218,25 @@
   ],
   "port_pins": [
     {
+      "pin_id": "augur::in:ActorNode",
+      "room_id": "augur",
+      "symbol_name": "ActorNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:ArchivedSourceMetadata",
       "room_id": "augur",
       "symbol_name": "ArchivedSourceMetadata",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:ArtifactSourceClass",
+      "room_id": "augur",
+      "symbol_name": "ArtifactSourceClass",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -297,6 +354,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:CompiledDocumentGraph",
+      "room_id": "augur",
+      "symbol_name": "CompiledDocumentGraph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:ConnectorCapabilitySpec",
       "room_id": "augur",
       "symbol_name": "ConnectorCapabilitySpec",
@@ -313,6 +378,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:EdgeKind",
+      "room_id": "augur",
+      "symbol_name": "EdgeKind",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:EpistemicDossier",
       "room_id": "augur",
       "symbol_name": "EpistemicDossier",
@@ -321,9 +394,41 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:EventNode",
+      "room_id": "augur",
+      "symbol_name": "EventNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:ExternalCitationRef",
       "room_id": "augur",
       "symbol_name": "ExternalCitationRef",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:FactNode",
+      "room_id": "augur",
+      "symbol_name": "FactNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:FactSubtype",
+      "room_id": "augur",
+      "symbol_name": "FactSubtype",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:FactSubtypeRank",
+      "room_id": "augur",
+      "symbol_name": "FactSubtypeRank",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -340,6 +445,22 @@
       "pin_id": "augur::in:FetchedDocument",
       "room_id": "augur",
       "symbol_name": "FetchedDocument",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:GraphEdge",
+      "room_id": "augur",
+      "symbol_name": "GraphEdge",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:GraphNode",
+      "room_id": "augur",
+      "symbol_name": "GraphNode",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -401,6 +522,30 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:NodeKind",
+      "room_id": "augur",
+      "symbol_name": "NodeKind",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:ReferentNode",
+      "room_id": "augur",
+      "symbol_name": "ReferentNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:ScopeNode",
+      "room_id": "augur",
+      "symbol_name": "ScopeNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:SearchProviderPort",
       "room_id": "augur",
       "symbol_name": "SearchProviderPort",
@@ -425,9 +570,33 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:SectionNode",
+      "room_id": "augur",
+      "symbol_name": "SectionNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:StatementNode",
+      "room_id": "augur",
+      "symbol_name": "StatementNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:SynthesizedClaim",
       "room_id": "augur",
       "symbol_name": "SynthesizedClaim",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:TemporalNode",
+      "room_id": "augur",
+      "symbol_name": "TemporalNode",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -444,6 +613,14 @@
       "pin_id": "augur::in:UpstreamCitationVerifierPort",
       "room_id": "augur",
       "symbol_name": "UpstreamCitationVerifierPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:VertexBlockingIndexPort",
+      "room_id": "augur",
+      "symbol_name": "VertexBlockingIndexPort",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -537,9 +714,105 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:classify_fact_subtype",
+      "room_id": "augur",
+      "symbol_name": "classify_fact_subtype",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:classify_fact_subtype_rank",
+      "room_id": "augur",
+      "symbol_name": "classify_fact_subtype_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:classify_model_family",
       "room_id": "augur",
       "symbol_name": "classify_model_family",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:dehydrate_document_graph",
+      "room_id": "augur",
+      "symbol_name": "dehydrate_document_graph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:dehydrate_graph_edge",
+      "room_id": "augur",
+      "symbol_name": "dehydrate_graph_edge",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:dehydrate_graph_node",
+      "room_id": "augur",
+      "symbol_name": "dehydrate_graph_node",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:derive_graph_edge_id",
+      "room_id": "augur",
+      "symbol_name": "derive_graph_edge_id",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:derive_graph_node_id",
+      "room_id": "augur",
+      "symbol_name": "derive_graph_node_id",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:fact_subtype_from_rank",
+      "room_id": "augur",
+      "symbol_name": "fact_subtype_from_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:fact_subtype_to_rank",
+      "room_id": "augur",
+      "symbol_name": "fact_subtype_to_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:hydrate_document_graph",
+      "room_id": "augur",
+      "symbol_name": "hydrate_document_graph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:hydrate_graph_edge",
+      "room_id": "augur",
+      "symbol_name": "hydrate_graph_edge",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:hydrate_graph_node",
+      "room_id": "augur",
+      "symbol_name": "hydrate_graph_node",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -561,9 +834,441 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:render_document_outline",
+      "room_id": "augur",
+      "symbol_name": "render_document_outline",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:select_projectable_claims",
       "room_id": "augur",
       "symbol_name": "select_projectable_claims",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:validate_document_outline_closure",
+      "room_id": "augur",
+      "symbol_name": "validate_document_outline_closure",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:validate_edge_endpoints",
+      "room_id": "augur",
+      "symbol_name": "validate_edge_endpoints",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:AdjudicationRelationLiteral",
+      "room_id": "augur/compiler",
+      "symbol_name": "AdjudicationRelationLiteral",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:BibliographyWorkEntry",
+      "room_id": "augur/compiler",
+      "symbol_name": "BibliographyWorkEntry",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:BoundedBlockingTopK",
+      "room_id": "augur/compiler",
+      "symbol_name": "BoundedBlockingTopK",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:COMPILER_CHECKPOINT_NAMESPACE",
+      "room_id": "augur/compiler",
+      "symbol_name": "COMPILER_CHECKPOINT_NAMESPACE",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:CitationEdgePairSeq",
+      "room_id": "augur/compiler",
+      "symbol_name": "CitationEdgePairSeq",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:ClusterAdjudicatorPort",
+      "room_id": "augur/compiler",
+      "symbol_name": "ClusterAdjudicatorPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:CompilerWindowInput",
+      "room_id": "augur/compiler",
+      "symbol_name": "CompilerWindowInput",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:CorpusCorrelationReport",
+      "room_id": "augur/compiler",
+      "symbol_name": "CorpusCorrelationReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:CorpusCorrelatorConfig",
+      "room_id": "augur/compiler",
+      "symbol_name": "CorpusCorrelatorConfig",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DefinedTermEntry",
+      "room_id": "augur/compiler",
+      "symbol_name": "DefinedTermEntry",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DeterministicRuleClusterAdjudicator",
+      "room_id": "augur/compiler",
+      "symbol_name": "DeterministicRuleClusterAdjudicator",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DeterministicRuleWindowExtractor",
+      "room_id": "augur/compiler",
+      "symbol_name": "DeterministicRuleWindowExtractor",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DocSha256Seq",
+      "room_id": "augur/compiler",
+      "symbol_name": "DocSha256Seq",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DocumentCompileOptions",
+      "room_id": "augur/compiler",
+      "symbol_name": "DocumentCompileOptions",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DocumentSpine",
+      "room_id": "augur/compiler",
+      "symbol_name": "DocumentSpine",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DocumentSymbolTable",
+      "room_id": "augur/compiler",
+      "symbol_name": "DocumentSymbolTable",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DraftActorSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftActorSpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DraftEventSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftEventSpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DraftReferentSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftReferentSpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DraftRelationSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftRelationSpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DraftScopeSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftScopeSpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DraftStatementSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftStatementSpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:DraftTemporalSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftTemporalSpec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:FactPromotionOptions",
+      "room_id": "augur/compiler",
+      "symbol_name": "FactPromotionOptions",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:GuardedArtifactLake",
+      "room_id": "augur/compiler",
+      "symbol_name": "GuardedArtifactLake",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:GuardedBlockingIndex",
+      "room_id": "augur/compiler",
+      "symbol_name": "GuardedBlockingIndex",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:GuardedClusterAdjudicator",
+      "room_id": "augur/compiler",
+      "symbol_name": "GuardedClusterAdjudicator",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:GuardedCorpusGraph",
+      "room_id": "augur/compiler",
+      "symbol_name": "GuardedCorpusGraph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:GuardedStateStore",
+      "room_id": "augur/compiler",
+      "symbol_name": "GuardedStateStore",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:GuardedWindowExtractor",
+      "room_id": "augur/compiler",
+      "symbol_name": "GuardedWindowExtractor",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:MAX_COMPILER_WINDOW_BYTES",
+      "room_id": "augur/compiler",
+      "symbol_name": "MAX_COMPILER_WINDOW_BYTES",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:PairAdjudicationDecision",
+      "room_id": "augur/compiler",
+      "symbol_name": "PairAdjudicationDecision",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:PydanticAiClusterAdjudicator",
+      "room_id": "augur/compiler",
+      "symbol_name": "PydanticAiClusterAdjudicator",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:PydanticAiWindowExtractor",
+      "room_id": "augur/compiler",
+      "symbol_name": "PydanticAiWindowExtractor",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:ScopeBatchSeq",
+      "room_id": "augur/compiler",
+      "symbol_name": "ScopeBatchSeq",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:SectionProseSpan",
+      "room_id": "augur/compiler",
+      "symbol_name": "SectionProseSpan",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:StatementBatchSeq",
+      "room_id": "augur/compiler",
+      "symbol_name": "StatementBatchSeq",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:StatementIdSeq",
+      "room_id": "augur/compiler",
+      "symbol_name": "StatementIdSeq",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:WindowBatchSeq",
+      "room_id": "augur/compiler",
+      "symbol_name": "WindowBatchSeq",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:WindowCheckpointPayload",
+      "room_id": "augur/compiler",
+      "symbol_name": "WindowCheckpointPayload",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:WindowExtractionDraft",
+      "room_id": "augur/compiler",
+      "symbol_name": "WindowExtractionDraft",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:WindowExtractionPort",
+      "room_id": "augur/compiler",
+      "symbol_name": "WindowExtractionPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:compile_and_persist_document",
+      "room_id": "augur/compiler",
+      "symbol_name": "compile_and_persist_document",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:compile_document_windows",
+      "room_id": "augur/compiler",
+      "symbol_name": "compile_document_windows",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:contract_root_witnesses",
+      "room_id": "augur/compiler",
+      "symbol_name": "contract_root_witnesses",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:correlate_corpus_graphs",
+      "room_id": "augur/compiler",
+      "symbol_name": "correlate_corpus_graphs",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:fuse_cross_document_entities",
+      "room_id": "augur/compiler",
+      "symbol_name": "fuse_cross_document_entities",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:link_document_graph",
+      "room_id": "augur/compiler",
+      "symbol_name": "link_document_graph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:promote_cluster_to_fact",
+      "room_id": "augur/compiler",
+      "symbol_name": "promote_cluster_to_fact",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:segment_document_spine",
+      "room_id": "augur/compiler",
+      "symbol_name": "segment_document_spine",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:verify_draft_anchors_and_quotes",
+      "room_id": "augur/compiler",
+      "symbol_name": "verify_draft_anchors_and_quotes",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -721,9 +1426,33 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:ActorNode",
+      "room_id": "augur/domain",
+      "symbol_name": "ActorNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ActorSubtypeLiteral",
+      "room_id": "augur/domain",
+      "symbol_name": "ActorSubtypeLiteral",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:ArchivedSourceMetadata",
       "room_id": "augur/domain",
       "symbol_name": "ArchivedSourceMetadata",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ArtifactSourceClass",
+      "room_id": "augur/domain",
+      "symbol_name": "ArtifactSourceClass",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -849,6 +1578,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:CompiledDocumentGraph",
+      "room_id": "augur/domain",
+      "symbol_name": "CompiledDocumentGraph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:ConfidenceScore",
       "room_id": "augur/domain",
       "symbol_name": "ConfidenceScore",
@@ -873,6 +1610,22 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:ConstraintOutlineStr",
+      "room_id": "augur/domain",
+      "symbol_name": "ConstraintOutlineStr",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:EdgeKind",
+      "room_id": "augur/domain",
+      "symbol_name": "EdgeKind",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:EpistemicDossier",
       "room_id": "augur/domain",
       "symbol_name": "EpistemicDossier",
@@ -881,9 +1634,49 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:EventNode",
+      "room_id": "augur/domain",
+      "symbol_name": "EventNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:EventSubtypeLiteral",
+      "room_id": "augur/domain",
+      "symbol_name": "EventSubtypeLiteral",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:ExternalCitationRef",
       "room_id": "augur/domain",
       "symbol_name": "ExternalCitationRef",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:FactNode",
+      "room_id": "augur/domain",
+      "symbol_name": "FactNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:FactSubtype",
+      "room_id": "augur/domain",
+      "symbol_name": "FactSubtype",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:FactSubtypeRank",
+      "room_id": "augur/domain",
+      "symbol_name": "FactSubtypeRank",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -900,6 +1693,38 @@
       "pin_id": "augur/domain::in:FetchedDocument",
       "room_id": "augur/domain",
       "symbol_name": "FetchedDocument",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:GraphEdge",
+      "room_id": "augur/domain",
+      "symbol_name": "GraphEdge",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:GraphEdgeSeq",
+      "room_id": "augur/domain",
+      "symbol_name": "GraphEdgeSeq",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:GraphNode",
+      "room_id": "augur/domain",
+      "symbol_name": "GraphNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:GraphNodeSeq",
+      "room_id": "augur/domain",
+      "symbol_name": "GraphNodeSeq",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1025,6 +1850,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:ModalityBpsInt",
+      "room_id": "augur/domain",
+      "symbol_name": "ModalityBpsInt",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:MontyResourceEnvelope",
       "room_id": "augur/domain",
       "symbol_name": "MontyResourceEnvelope",
@@ -1044,6 +1877,70 @@
       "pin_id": "augur/domain::in:MutationPostureRank",
       "room_id": "augur/domain",
       "symbol_name": "MutationPostureRank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:NodeKind",
+      "room_id": "augur/domain",
+      "symbol_name": "NodeKind",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:OutlineClauseStr",
+      "room_id": "augur/domain",
+      "symbol_name": "OutlineClauseStr",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:OutlineVerbPhraseStr",
+      "room_id": "augur/domain",
+      "symbol_name": "OutlineVerbPhraseStr",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ProvenanceSpanTuple",
+      "room_id": "augur/domain",
+      "symbol_name": "ProvenanceSpanTuple",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ReferentNode",
+      "room_id": "augur/domain",
+      "symbol_name": "ReferentNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ReferentSubtypeLiteral",
+      "room_id": "augur/domain",
+      "symbol_name": "ReferentSubtypeLiteral",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ScopeNode",
+      "room_id": "augur/domain",
+      "symbol_name": "ScopeNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ScopeSubtypeLiteral",
+      "room_id": "augur/domain",
+      "symbol_name": "ScopeSubtypeLiteral",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1073,9 +1970,73 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:SectionDepthInt",
+      "room_id": "augur/domain",
+      "symbol_name": "SectionDepthInt",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:SectionNode",
+      "room_id": "augur/domain",
+      "symbol_name": "SectionNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:SectionSubtypeLiteral",
+      "room_id": "augur/domain",
+      "symbol_name": "SectionSubtypeLiteral",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:ShortTextTuple64",
+      "room_id": "augur/domain",
+      "symbol_name": "ShortTextTuple64",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:StatementNode",
+      "room_id": "augur/domain",
+      "symbol_name": "StatementNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:StatementSubtypeLiteral",
+      "room_id": "augur/domain",
+      "symbol_name": "StatementSubtypeLiteral",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:SynthesizedClaim",
       "room_id": "augur/domain",
       "symbol_name": "SynthesizedClaim",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:TemporalNode",
+      "room_id": "augur/domain",
+      "symbol_name": "TemporalNode",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:TemporalSubtypeLiteral",
+      "room_id": "augur/domain",
+      "symbol_name": "TemporalSubtypeLiteral",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1097,9 +2058,41 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:VertexBlockingIndexPort",
+      "room_id": "augur/domain",
+      "symbol_name": "VertexBlockingIndexPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:WireArtifactSourceClass",
+      "room_id": "augur/domain",
+      "symbol_name": "WireArtifactSourceClass",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:WireAttributionKind",
       "room_id": "augur/domain",
       "symbol_name": "WireAttributionKind",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:WireEdgeKind",
+      "room_id": "augur/domain",
+      "symbol_name": "WireEdgeKind",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:WireFactSubtype",
+      "room_id": "augur/domain",
+      "symbol_name": "WireFactSubtype",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1201,9 +2194,105 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:classify_fact_subtype",
+      "room_id": "augur/domain",
+      "symbol_name": "classify_fact_subtype",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:classify_fact_subtype_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "classify_fact_subtype_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:classify_model_family",
       "room_id": "augur/domain",
       "symbol_name": "classify_model_family",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:dehydrate_document_graph",
+      "room_id": "augur/domain",
+      "symbol_name": "dehydrate_document_graph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:dehydrate_graph_edge",
+      "room_id": "augur/domain",
+      "symbol_name": "dehydrate_graph_edge",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:dehydrate_graph_node",
+      "room_id": "augur/domain",
+      "symbol_name": "dehydrate_graph_node",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:derive_graph_edge_id",
+      "room_id": "augur/domain",
+      "symbol_name": "derive_graph_edge_id",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:derive_graph_node_id",
+      "room_id": "augur/domain",
+      "symbol_name": "derive_graph_node_id",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:fact_subtype_from_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "fact_subtype_from_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:fact_subtype_to_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "fact_subtype_to_rank",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:hydrate_document_graph",
+      "room_id": "augur/domain",
+      "symbol_name": "hydrate_document_graph",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:hydrate_graph_edge",
+      "room_id": "augur/domain",
+      "symbol_name": "hydrate_graph_edge",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:hydrate_graph_node",
+      "room_id": "augur/domain",
+      "symbol_name": "hydrate_graph_node",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1225,9 +2314,33 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:render_document_outline",
+      "room_id": "augur/domain",
+      "symbol_name": "render_document_outline",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:select_projectable_claims",
       "room_id": "augur/domain",
       "symbol_name": "select_projectable_claims",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:validate_document_outline_closure",
+      "room_id": "augur/domain",
+      "symbol_name": "validate_document_outline_closure",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:validate_edge_endpoints",
+      "room_id": "augur/domain",
+      "symbol_name": "validate_edge_endpoints",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1265,6 +2378,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/gateway::in:CliCompileDocReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliCompileDocReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/gateway::in:CliExitCode",
       "room_id": "augur/gateway",
       "symbol_name": "CliExitCode",
@@ -1276,6 +2397,14 @@
       "pin_id": "augur/gateway::in:CliIngestReport",
       "room_id": "augur/gateway",
       "symbol_name": "CliIngestReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:CliOutlineReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliOutlineReport",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1297,6 +2426,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/gateway::in:GuardedGraphPort",
+      "room_id": "augur/gateway",
+      "symbol_name": "GuardedGraphPort",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/gateway::in:GuardedMcpServer",
       "room_id": "augur/gateway",
       "symbol_name": "GuardedMcpServer",
@@ -1313,9 +2450,25 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/gateway::in:McpCompileDocumentReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpCompileDocumentReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/gateway::in:McpConnectorIngestReport",
       "room_id": "augur/gateway",
       "symbol_name": "McpConnectorIngestReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::in:McpOutlineReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpOutlineReport",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1721,9 +2874,33 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/compiler::out:augur/domain",
+      "room_id": "augur/compiler",
+      "symbol_name": "out->augur/domain",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::out:augur/kernel",
+      "room_id": "augur/compiler",
+      "symbol_name": "out->augur/kernel",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/connectors::out:augur/domain",
       "room_id": "augur/connectors",
       "symbol_name": "out->augur/domain",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/gateway::out:augur/compiler",
+      "room_id": "augur/gateway",
+      "symbol_name": "out->augur/compiler",
       "direction": "outbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1770,6 +2947,168 @@
     }
   ],
   "circuit_breakers": [
+    {
+      "breaker_id": "augur/compiler::cb:BibliographyWorkEntry",
+      "room_id": "augur/compiler",
+      "symbol_name": "BibliographyWorkEntry",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:CompilerWindowInput",
+      "room_id": "augur/compiler",
+      "symbol_name": "CompilerWindowInput",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:CorpusCorrelationReport",
+      "room_id": "augur/compiler",
+      "symbol_name": "CorpusCorrelationReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:CorpusCorrelatorConfig",
+      "room_id": "augur/compiler",
+      "symbol_name": "CorpusCorrelatorConfig",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DefinedTermEntry",
+      "room_id": "augur/compiler",
+      "symbol_name": "DefinedTermEntry",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DocumentSpine",
+      "room_id": "augur/compiler",
+      "symbol_name": "DocumentSpine",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DocumentSymbolTable",
+      "room_id": "augur/compiler",
+      "symbol_name": "DocumentSymbolTable",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DraftActorSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftActorSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DraftEventSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftEventSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DraftReferentSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftReferentSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DraftRelationSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftRelationSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DraftScopeSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftScopeSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DraftStatementSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftStatementSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:DraftTemporalSpec",
+      "room_id": "augur/compiler",
+      "symbol_name": "DraftTemporalSpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:PairAdjudicationDecision",
+      "room_id": "augur/compiler",
+      "symbol_name": "PairAdjudicationDecision",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:SectionProseSpan",
+      "room_id": "augur/compiler",
+      "symbol_name": "SectionProseSpan",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:WindowCheckpointPayload",
+      "room_id": "augur/compiler",
+      "symbol_name": "WindowCheckpointPayload",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:WindowExtractionDraft",
+      "room_id": "augur/compiler",
+      "symbol_name": "WindowExtractionDraft",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:compile_and_persist_document",
+      "room_id": "augur/compiler",
+      "symbol_name": "compile_and_persist_document",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:compile_document_windows",
+      "room_id": "augur/compiler",
+      "symbol_name": "compile_document_windows",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:contract_root_witnesses",
+      "room_id": "augur/compiler",
+      "symbol_name": "contract_root_witnesses",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:correlate_corpus_graphs",
+      "room_id": "augur/compiler",
+      "symbol_name": "correlate_corpus_graphs",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:fuse_cross_document_entities",
+      "room_id": "augur/compiler",
+      "symbol_name": "fuse_cross_document_entities",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:link_document_graph",
+      "room_id": "augur/compiler",
+      "symbol_name": "link_document_graph",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:promote_cluster_to_fact",
+      "room_id": "augur/compiler",
+      "symbol_name": "promote_cluster_to_fact",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:segment_document_spine",
+      "room_id": "augur/compiler",
+      "symbol_name": "segment_document_spine",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/compiler::cb:verify_draft_anchors_and_quotes",
+      "room_id": "augur/compiler",
+      "symbol_name": "verify_draft_anchors_and_quotes",
+      "guard_kind": "jezz_callable"
+    },
     {
       "breaker_id": "augur/connectors::cb:CapacitiesConnectorConfig",
       "room_id": "augur/connectors",
@@ -1879,6 +3218,18 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/domain::cb:ActorNode",
+      "room_id": "augur/domain",
+      "symbol_name": "ActorNode",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:ActorWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "ActorWirePayload",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/domain::cb:ArchivedSourceMetadata",
       "room_id": "augur/domain",
       "symbol_name": "ArchivedSourceMetadata",
@@ -1891,9 +3242,21 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/domain::cb:CompiledDocumentGraph",
+      "room_id": "augur/domain",
+      "symbol_name": "CompiledDocumentGraph",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/domain::cb:ConnectorCapabilitySpec",
       "room_id": "augur/domain",
       "symbol_name": "ConnectorCapabilitySpec",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:EmptyWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "EmptyWirePayload",
       "guard_kind": "strict_schema"
     },
     {
@@ -1903,9 +3266,33 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/domain::cb:EventNode",
+      "room_id": "augur/domain",
+      "symbol_name": "EventNode",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:EventWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "EventWirePayload",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/domain::cb:ExternalCitationRef",
       "room_id": "augur/domain",
       "symbol_name": "ExternalCitationRef",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:FactNode",
+      "room_id": "augur/domain",
+      "symbol_name": "FactNode",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:FactWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "FactWirePayload",
       "guard_kind": "strict_schema"
     },
     {
@@ -1921,9 +3308,33 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/domain::cb:GraphEdge",
+      "room_id": "augur/domain",
+      "symbol_name": "GraphEdge",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/domain::cb:MontyResourceEnvelope",
       "room_id": "augur/domain",
       "symbol_name": "MontyResourceEnvelope",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:ReferentNode",
+      "room_id": "augur/domain",
+      "symbol_name": "ReferentNode",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:ReferentWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "ReferentWirePayload",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:ScopeNode",
+      "room_id": "augur/domain",
+      "symbol_name": "ScopeNode",
       "guard_kind": "strict_schema"
     },
     {
@@ -1939,9 +3350,45 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/domain::cb:SectionNode",
+      "room_id": "augur/domain",
+      "symbol_name": "SectionNode",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:SectionWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "SectionWirePayload",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:StatementNode",
+      "room_id": "augur/domain",
+      "symbol_name": "StatementNode",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:StatementWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "StatementWirePayload",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/domain::cb:SynthesizedClaim",
       "room_id": "augur/domain",
       "symbol_name": "SynthesizedClaim",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:TemporalNode",
+      "room_id": "augur/domain",
+      "symbol_name": "TemporalNode",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/domain::cb:TemporalWirePayload",
+      "room_id": "augur/domain",
+      "symbol_name": "TemporalWirePayload",
       "guard_kind": "strict_schema"
     },
     {
@@ -1960,6 +3407,12 @@
       "breaker_id": "augur/domain::cb:are_distinct_model_families",
       "room_id": "augur/domain",
       "symbol_name": "are_distinct_model_families",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:check_edge_kind_endpoints",
+      "room_id": "augur/domain",
+      "symbol_name": "check_edge_kind_endpoints",
       "guard_kind": "jezz_callable"
     },
     {
@@ -2011,9 +3464,81 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/domain::cb:classify_fact_subtype",
+      "room_id": "augur/domain",
+      "symbol_name": "classify_fact_subtype",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:classify_fact_subtype_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "classify_fact_subtype_rank",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/domain::cb:classify_model_family",
       "room_id": "augur/domain",
       "symbol_name": "classify_model_family",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:dehydrate_document_graph",
+      "room_id": "augur/domain",
+      "symbol_name": "dehydrate_document_graph",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:dehydrate_graph_edge",
+      "room_id": "augur/domain",
+      "symbol_name": "dehydrate_graph_edge",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:dehydrate_graph_node",
+      "room_id": "augur/domain",
+      "symbol_name": "dehydrate_graph_node",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:derive_graph_edge_id",
+      "room_id": "augur/domain",
+      "symbol_name": "derive_graph_edge_id",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:derive_graph_node_id",
+      "room_id": "augur/domain",
+      "symbol_name": "derive_graph_node_id",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:fact_subtype_from_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "fact_subtype_from_rank",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:fact_subtype_to_rank",
+      "room_id": "augur/domain",
+      "symbol_name": "fact_subtype_to_rank",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:hydrate_document_graph",
+      "room_id": "augur/domain",
+      "symbol_name": "hydrate_document_graph",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:hydrate_graph_edge",
+      "room_id": "augur/domain",
+      "symbol_name": "hydrate_graph_edge",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:hydrate_graph_node",
+      "room_id": "augur/domain",
+      "symbol_name": "hydrate_graph_node",
       "guard_kind": "jezz_callable"
     },
     {
@@ -2023,15 +3548,69 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/domain::cb:normalize_unique_tokens",
+      "room_id": "augur/domain",
+      "symbol_name": "normalize_unique_tokens",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/domain::cb:posture_to_rank",
       "room_id": "augur/domain",
       "symbol_name": "posture_to_rank",
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/domain::cb:render_document_outline",
+      "room_id": "augur/domain",
+      "symbol_name": "render_document_outline",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/domain::cb:select_projectable_claims",
       "room_id": "augur/domain",
       "symbol_name": "select_projectable_claims",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:span_outer_bounds",
+      "room_id": "augur/domain",
+      "symbol_name": "span_outer_bounds",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:validate_doc_provenance_spans",
+      "room_id": "augur/domain",
+      "symbol_name": "validate_doc_provenance_spans",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:validate_document_outline_closure",
+      "room_id": "augur/domain",
+      "symbol_name": "validate_document_outline_closure",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:validate_edge_endpoints",
+      "room_id": "augur/domain",
+      "symbol_name": "validate_edge_endpoints",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:validate_empty_wire_payload",
+      "room_id": "augur/domain",
+      "symbol_name": "validate_empty_wire_payload",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:validate_temporal_iso_bounds",
+      "room_id": "augur/domain",
+      "symbol_name": "validate_temporal_iso_bounds",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/domain::cb:verify_section_tree_and_reachability",
+      "room_id": "augur/domain",
+      "symbol_name": "verify_section_tree_and_reachability",
       "guard_kind": "jezz_callable"
     },
     {
@@ -2059,9 +3638,21 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/gateway::cb:CliCompileDocReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliCompileDocReport",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/gateway::cb:CliIngestReport",
       "room_id": "augur/gateway",
       "symbol_name": "CliIngestReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:CliOutlineReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "CliOutlineReport",
       "guard_kind": "strict_schema"
     },
     {
@@ -2071,15 +3662,33 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/gateway::cb:GraphMcpPortBundle",
+      "room_id": "augur/gateway",
+      "symbol_name": "GraphMcpPortBundle",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/gateway::cb:McpCapabilitiesReport",
       "room_id": "augur/gateway",
       "symbol_name": "McpCapabilitiesReport",
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "augur/gateway::cb:McpCompileDocumentReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpCompileDocumentReport",
+      "guard_kind": "strict_schema"
+    },
+    {
       "breaker_id": "augur/gateway::cb:McpConnectorIngestReport",
       "room_id": "augur/gateway",
       "symbol_name": "McpConnectorIngestReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:McpOutlineReport",
+      "room_id": "augur/gateway",
+      "symbol_name": "McpOutlineReport",
       "guard_kind": "strict_schema"
     },
     {
@@ -2095,9 +3704,51 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/gateway::cb:configure_compile_doc_parser",
+      "room_id": "augur/gateway",
+      "symbol_name": "configure_compile_doc_parser",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:configure_correlate_parser",
+      "room_id": "augur/gateway",
+      "symbol_name": "configure_correlate_parser",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:configure_outline_parser",
+      "room_id": "augur/gateway",
+      "symbol_name": "configure_outline_parser",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:handle_compile_doc_cli",
+      "room_id": "augur/gateway",
+      "symbol_name": "handle_compile_doc_cli",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:handle_correlate_cli",
+      "room_id": "augur/gateway",
+      "symbol_name": "handle_correlate_cli",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:handle_outline_cli",
+      "room_id": "augur/gateway",
+      "symbol_name": "handle_outline_cli",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/gateway::cb:main",
       "room_id": "augur/gateway",
       "symbol_name": "main",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "augur/gateway::cb:register_graph_mcp_tools",
+      "room_id": "augur/gateway",
+      "symbol_name": "register_graph_mcp_tools",
       "guard_kind": "jezz_callable"
     },
     {
@@ -2256,6 +3907,52 @@
       "redline_status": "existing"
     },
     {
+      "bus_id": "augur/compiler->augur/domain",
+      "source_room": "augur/compiler",
+      "target_room": "augur/domain",
+      "port_symbols": [
+        "ActorNode",
+        "ArtifactSourceClass",
+        "CompiledDocumentGraph",
+        "EventNode",
+        "FactNode",
+        "GraphEdge",
+        "ReferentNode",
+        "ScopeNode",
+        "SectionNode",
+        "StatementNode",
+        "TemporalNode",
+        "are_distinct_model_families",
+        "clamp_agent_turn_timeout_sec",
+        "classify_fact_subtype",
+        "classify_model_family",
+        "dehydrate_document_graph",
+        "dehydrate_graph_edge",
+        "dehydrate_graph_node",
+        "derive_graph_edge_id",
+        "derive_graph_node_id",
+        "hydrate_document_graph"
+      ],
+      "call_count": 46,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
+      "bus_id": "augur/compiler->augur/kernel",
+      "source_room": "augur/compiler",
+      "target_room": "augur/kernel",
+      "port_symbols": [
+        "canonicalize_quote_text",
+        "extract_canonical_identifiers",
+        "extract_inline_double_quotes",
+        "resolve_anchor_utf8_span",
+        "resolve_runtime_research_model"
+      ],
+      "call_count": 9,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
       "bus_id": "augur/connectors->augur/domain",
       "source_room": "augur/connectors",
       "target_room": "augur/domain",
@@ -2266,6 +3963,23 @@
         "select_projectable_claims"
       ],
       "call_count": 5,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
+      "bus_id": "augur/gateway->augur/compiler",
+      "source_room": "augur/gateway",
+      "target_room": "augur/compiler",
+      "port_symbols": [
+        "CorpusCorrelatorConfig",
+        "DeterministicRuleClusterAdjudicator",
+        "DeterministicRuleWindowExtractor",
+        "PydanticAiClusterAdjudicator",
+        "PydanticAiWindowExtractor",
+        "compile_and_persist_document",
+        "correlate_corpus_graphs"
+      ],
+      "call_count": 12,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },
@@ -2288,11 +4002,13 @@
       "source_room": "augur/gateway",
       "target_room": "augur/domain",
       "port_symbols": [
+        "ArtifactSourceClass",
         "MutationPosture",
         "admits_callable_posture",
+        "render_document_outline",
         "select_projectable_claims"
       ],
-      "call_count": 3,
+      "call_count": 9,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },
@@ -2350,6 +4066,41 @@
     }
   ],
   "external_risers": [
+    {
+      "riser_id": "augur/compiler=>riser:external_package:alloy",
+      "room_id": "augur/compiler",
+      "kind": "external_package",
+      "target_name": "alloy",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/compiler=>riser:external_package:bedrock",
+      "room_id": "augur/compiler",
+      "kind": "external_package",
+      "target_name": "bedrock",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/compiler=>riser:external_package:jezz",
+      "room_id": "augur/compiler",
+      "kind": "external_package",
+      "target_name": "jezz",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/compiler=>riser:external_package:pydantic",
+      "room_id": "augur/compiler",
+      "kind": "external_package",
+      "target_name": "pydantic",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/compiler=>riser:external_package:pydantic_ai",
+      "room_id": "augur/compiler",
+      "kind": "external_package",
+      "target_name": "pydantic_ai",
+      "redline_status": "existing"
+    },
     {
       "riser_id": "augur/connectors=>riser:external_package:alloy",
       "room_id": "augur/connectors",
@@ -2556,5 +4307,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:7b2e8f2247af5f27fffc695eeb6ef76a5065ad1975fdb6f04d44aef5864f54a2"
+  "netlist_digest": "sha256:62cad87c42713b320270c30d260e53d79ee76232274e6eb54cd6e276f38b9c1c"
 }

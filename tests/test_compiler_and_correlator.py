@@ -1,0 +1,366 @@
+"""Unit and Hypothesis property tests for ``augur.compiler`` 3-pass compiler and correlator."""
+
+from pathlib import Path
+
+import pytest
+from bedrock.domain import compute_sha256_hex
+from bedrock.index import LanceHybridIndex
+from bedrock.local import LocalCasArtifactLake, LocalSqliteCorpusGraph, LocalSqliteStateStore
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from jezz.guards import ContainedPath
+from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from augur.compiler import (
+    COMPILER_CHECKPOINT_NAMESPACE,
+    CorpusCorrelatorConfig,
+    DeterministicRuleClusterAdjudicator,
+    DeterministicRuleWindowExtractor,
+    PydanticAiClusterAdjudicator,
+    PydanticAiWindowExtractor,
+    compile_and_persist_document,
+    compile_document_windows,
+    contract_root_witnesses,
+    correlate_corpus_graphs,
+    link_document_graph,
+    promote_cluster_to_fact,
+    segment_document_spine,
+)
+from augur.domain import (
+    ArtifactSourceClass,
+    EdgeKind,
+    FactSubtype,
+    GraphEdge,
+    ScopeNode,
+    StatementNode,
+    derive_graph_edge_id,
+    derive_graph_node_id,
+)
+
+
+def test_pass1_spine_supports_html_and_unheaded_fallback() -> None:
+    """Pass 1 segments HTML h1..h3 hierarchies and falls back cleanly on unheaded prose."""
+    html_text = (
+        "<h1>System Spec</h1><p>Alpha Control Plane (ACP) governs nodes [1].</p>"
+        "<h2>Methodology</h2><p>Measured in 2025 under load.</p>"
+        "<h2>References</h2><p>[1] RFC 9000, doi:10.17487/RFC9000.</p>"
+    )
+    html_bytes = html_text.encode("utf-8")
+    html_sha = compute_sha256_hex(html_bytes)
+    spine = segment_document_spine(
+        html_bytes,
+        artifact_uri=f"cas://sha256/{html_sha}",
+        doc_sha256=html_sha,
+    )
+    headings = [sec.heading for sec in spine.sections]
+    assert any("System Spec" in h for h in headings)
+    assert any("Methodology" in h for h in headings)
+    assert any(entry.term == "ACP" for entry in spine.symbol_table.defined_terms)
+    assert len(spine.symbol_table.bibliography_entries) >= 1
+
+    plain_bytes = (
+        b"Unheaded operational telemetry trace from router cluster alpha. "
+        b"Packet drop rate remained below 0.02 percent across 48 hours."
+    )
+    plain_sha = compute_sha256_hex(plain_bytes)
+    plain_spine = segment_document_spine(
+        plain_bytes,
+        artifact_uri=f"cas://sha256/{plain_sha}",
+        doc_sha256=plain_sha,
+    )
+    assert len(plain_spine.sections) >= 2
+    assert plain_spine.sections[0].subtype == "document_root"
+
+
+async def test_pass2_pydantic_ai_extractor_rejects_fabricated_quote_and_checkpoints(
+    tmp_path: Path,
+) -> None:
+    """PydanticAiWindowExtractor rejects fabricated verbatim quotes and checkpoints valid runs."""
+    doc_text = (
+        "# Thermal Report\n\n"
+        "## Findings\n\n"
+        'The reactor coolant loop maintained "sub-65 Celsius steady temperature" '
+        "unless auxiliary pump B tripped offline.\n"
+    )
+    raw = doc_text.encode("utf-8")
+    sha = compute_sha256_hex(raw)
+    uri = f"cas://sha256/{sha}"
+    spine = segment_document_spine(raw, artifact_uri=uri, doc_sha256=sha)
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "state.db"))
+
+    def _bad_quote_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "statements": [
+                            {
+                                "key": "stmt-1",
+                                "subtype": "direct_quote",
+                                "outline_clause": "Coolant stayed sub-65 Celsius",
+                                "verbatim_anchor": "The reactor coolant loop maintained",
+                                "verbatim_quote": "fabricated non-existent quotation string",
+                            }
+                        ]
+                    },
+                )
+            ]
+        )
+
+    bad_extractor = PydanticAiWindowExtractor(
+        model_spec="google:gemini-3.8-flash",
+        runtime_model=FunctionModel(_bad_quote_fn),
+    )
+    with pytest.raises(ValueError, match="verbatim"):
+        await compile_document_windows(
+            spine,
+            raw,
+            state_store=state_store,
+            extractor=bad_extractor,
+        )
+
+    def _good_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "statements": [
+                            {
+                                "key": "stmt-1",
+                                "subtype": "direct_quote",
+                                "outline_clause": "Reactor coolant loop maintained sub-65C",
+                                "verbatim_anchor": 'maintained "sub-65 Celsius steady temperature"',
+                                "verbatim_quote": "sub-65 Celsius steady temperature",
+                                "scope_keys": ["scp-1"],
+                            }
+                        ],
+                        "scopes": [
+                            {
+                                "key": "scp-1",
+                                "subtype": "exception_unless",
+                                "constraint_outline": "unless auxiliary pump B tripped offline",
+                                "verbatim_anchor": "unless auxiliary pump B tripped offline",
+                            }
+                        ],
+                    },
+                )
+            ]
+        )
+
+    good_extractor = PydanticAiWindowExtractor(
+        model_spec="google:gemini-3.8-flash",
+        runtime_model=FunctionModel(_good_fn),
+    )
+    batches = await compile_document_windows(
+        spine,
+        raw,
+        state_store=state_store,
+        extractor=good_extractor,
+    )
+    assert len(batches) >= 1
+    keys = state_store.list_namespace_keys(COMPILER_CHECKPOINT_NAMESPACE)
+    assert any(k.startswith(sha) for k in keys)
+    compiled = link_document_graph(spine, batches, graph_namespace="augur_unit")
+    stmts = [n for n in compiled.nodes if isinstance(n, StatementNode)]
+    assert len(stmts) == 1
+    assert stmts[0].verbatim_quote == "sub-65 Celsius steady temperature"
+
+
+@settings(max_examples=60)
+@given(
+    root_count=st.integers(min_value=1, max_value=5),
+    echo_copies=st.integers(min_value=0, max_value=8),
+)
+def test_root_witness_dag_contraction_idempotent_and_echo_resistant_property(
+    root_count: int,
+    echo_copies: int,
+) -> None:
+    """DERIVES_FROM_OR_CITES chains collapse M echo copies of K roots down to K roots."""
+    roots = [f"root_stmt_{idx}" for idx in range(root_count)]
+    all_members = list(roots)
+    citation_edges: list[tuple[str, str]] = []
+    for copy_idx in range(echo_copies):
+        target_root = roots[copy_idx % root_count]
+        echo_id = f"echo_stmt_{copy_idx}"
+        all_members.append(echo_id)
+        parent = target_root if copy_idx < root_count else f"echo_stmt_{copy_idx - root_count}"
+        citation_edges.append((echo_id, parent))
+
+    roots_fwd = contract_root_witnesses(tuple(all_members), tuple(citation_edges))
+    roots_rev = contract_root_witnesses(
+        tuple(reversed(all_members)),
+        tuple(reversed(citation_edges)),
+    )
+    assert roots_fwd == roots_rev
+    assert len(roots_fwd) == root_count
+    assert set(roots_fwd) == set(roots)
+    assert contract_root_witnesses(roots_fwd, tuple(citation_edges)) == roots_fwd
+
+
+@settings(max_examples=40)
+@given(
+    scope_subtype=st.sampled_from(("precondition_if", "exception_unless", "limitation")),
+    drop_active=st.booleans(),
+)
+def test_scope_non_stripping_enforcement_property(
+    scope_subtype: str,
+    drop_active: bool,
+) -> None:
+    """Promoting a statement cluster preserves SCOPED_BY and rejects dropped if/unless guards."""
+    doc_sha = "c" * 64
+    uri = f"cas://sha256/{doc_sha}"
+    from bedrock.domain import ProvenanceSpan
+
+    sp = (ProvenanceSpan(artifact_uri=uri, artifact_sha256=doc_sha, start_byte=0, end_byte=48),)
+    stmt = StatementNode(
+        node_id=derive_graph_node_id(
+            kind="statement",
+            subtype="empirical_assertion",
+            canonical_key="s1",
+            doc_sha256=doc_sha,
+        ),
+        doc_sha256=doc_sha,
+        subtype="empirical_assertion",
+        outline_clause="Throughput reaches 100 Gbps on validated NICs",
+        provenance_spans=sp,
+    )
+    scope = ScopeNode(
+        node_id=derive_graph_node_id(
+            kind="scope",
+            subtype=scope_subtype,
+            canonical_key="sc1",
+            doc_sha256=doc_sha,
+        ),
+        doc_sha256=doc_sha,
+        subtype=scope_subtype,
+        constraint_outline=f"{scope_subtype}: jumbo MTU 9000 enabled",
+        provenance_spans=sp,
+    )
+    scoped_edge = GraphEdge(
+        edge_id=derive_graph_edge_id(
+            source_id=stmt.node_id,
+            target_id=scope.node_id,
+            edge_kind=EdgeKind.SCOPED_BY,
+            doc_sha256=doc_sha,
+        ),
+        source_id=stmt.node_id,
+        target_id=scope.node_id,
+        edge_kind=EdgeKind.SCOPED_BY,
+        doc_sha256=doc_sha,
+    )
+    supplied_scopes = () if drop_active else (scope,)
+    if drop_active and scope_subtype in {"precondition_if", "exception_unless"}:
+        with pytest.raises(ValueError, match=r"SCOPED_BY|scope"):
+            promote_cluster_to_fact(
+                supporting_statements=(stmt,),
+                required_scopes=(scope,),
+                inherited_scopes=supplied_scopes,
+                root_witness_count=2,
+                has_undefeated_rebuttal_or_undercut=False,
+                has_primary_operational_trace=False,
+                all_sources_retracted=False,
+                vetting_rationale="Cross-checked.",
+            )
+    else:
+        fact, edges = promote_cluster_to_fact(
+            supporting_statements=(stmt,),
+            required_scopes=(scope,) if not drop_active else (),
+            inherited_scopes=supplied_scopes,
+            root_witness_count=2,
+            has_undefeated_rebuttal_or_undercut=False,
+            has_primary_operational_trace=False,
+            all_sources_retracted=False,
+            vetting_rationale="Cross-checked.",
+        )
+        assert fact.subtype == FactSubtype.VETTED_CONSENSUS
+        _ = scoped_edge
+        if not drop_active:
+            assert any(
+                e.edge_kind == EdgeKind.SCOPED_BY and e.target_id == scope.node_id for e in edges
+            )
+
+
+async def test_correlator_enforces_distinct_model_families_and_pydantic_ai_adapter(
+    tmp_path: Path,
+) -> None:
+    """CorpusCorrelatorConfig rejects same-family models and runs PydanticAI adapter."""
+    with pytest.raises(ValueError, match="distinct"):
+        CorpusCorrelatorConfig(
+            graph_namespace="augur_corr",
+            compiler_model="google:gemini-3.8-flash",
+            adjudicator_model="google:gemini-3.8-pro",
+        )
+
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "lake"))
+    index = LanceHybridIndex(ContainedPath.from_parts(tmp_path, "lance"), artifact_lake=lake)
+    state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "state.db"))
+    graph_store = LocalSqliteCorpusGraph(ContainedPath.from_parts(tmp_path, "state.db"), lake)
+
+    doc_a = (
+        b"# Study A\n\n## Findings\n\n"
+        b"Protocol X reduces tail latency by 35% in production clusters.\n"
+    )
+    doc_b = (
+        b"# Study B\n\n## Findings\n\n"
+        b"Protocol X reduces tail latency by 35% across independent racks.\n"
+    )
+    extractor = DeterministicRuleWindowExtractor()
+    g_a, _ = await compile_and_persist_document(
+        doc_a,
+        graph_namespace="augur_corr",
+        artifact_lake=lake,
+        state_store=state,
+        corpus_graph=graph_store,
+        blocking_index=index,
+        extractor=extractor,
+        artifact_class=ArtifactSourceClass.PEER_REVIEWED_STUDY,
+    )
+    g_b, _ = await compile_and_persist_document(
+        doc_b,
+        graph_namespace="augur_corr",
+        artifact_lake=lake,
+        state_store=state,
+        corpus_graph=graph_store,
+        blocking_index=index,
+        extractor=extractor,
+        artifact_class=ArtifactSourceClass.PEER_REVIEWED_STUDY,
+    )
+
+    def _adj_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "relation": "corroborates",
+                        "rationale": (
+                            "Both independent studies measure 35% tail latency "
+                            "reduction on Protocol X."
+                        ),
+                    },
+                )
+            ]
+        )
+
+    llm_adj = PydanticAiClusterAdjudicator(
+        model_spec="anthropic:claude-sonnet-4-6",
+        runtime_model=FunctionModel(_adj_fn),
+    )
+    cfg = CorpusCorrelatorConfig(
+        graph_namespace="augur_corr",
+        compiler_model="google:gemini-3.8-flash",
+        adjudicator_model="anthropic:claude-sonnet-4-6",
+    )
+    report = await correlate_corpus_graphs(
+        cfg,
+        doc_sha256s=(g_a.doc_sha256, g_b.doc_sha256),
+        corpus_graph=graph_store,
+        blocking_index=index,
+        adjudicator=llm_adj,
+    )
+    assert report.overlay_version >= 1
+    assert len(report.promoted_facts) >= 1
+    _ = DeterministicRuleClusterAdjudicator()
