@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-10-DOCUMENT-GRAPH-COMPILER",
+  "mandate_id": "MND-AUGUR-10-DOCUMENT-GRAPH-COMPILER",
+  "head_sha": "eed15d9ec02498590a329b798af961f8d8cd8d1f",
+  "red_attestation_digest": "sha256:335841fbd6eb181590fab6ca88e20d079c01d29d5cb1e2b08ef4f5554a62be79",
+  "green_test_digest": "sha256:4d1bf8e023bf3ac061c390ab2996fcdca322b2002cf3eb5b5d6c048c0b7b9c30",
+  "artifact_digest": "sha256:ccf3845426928e791336e316f6c5d5014d8438b58b719b8605ec5dad6db7b423",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-10-DOCUMENT-GRAPH-COMPILER.json",
+  "contract_obligations_checked": 62,
+  "sealed_at_iso": "2027-01-01T21:42:32Z",
+  "receipt_seal": "sha256:69daeff3f3606fe98aa29c3518dcf98accd717a6cd9630786fa1094812fe7908"
+}

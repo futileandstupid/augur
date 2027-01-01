@@ -16,6 +16,7 @@ from alloy.domain import UtcIsoTimestampStr, ValidatedCoreEnvelope, encode_jcs_a
 from bedrock.domain import (
     ArtifactLakePort,
     CasConflictError,
+    CorpusGraphPort,
     HybridIndexPort,
     OperationalStatePort,
     parse_credential_vault_uri,
@@ -37,6 +38,7 @@ from jezz.guards import (
 from jezz.secrets import GuardedSecretProvider
 from pydantic import BaseModel, Field, ValidationError
 
+from augur.compiler import ClusterAdjudicatorPort, WindowExtractionPort
 from augur.connectors import (
     DEFAULT_CAPACITIES_API_VERSION,
     INGEST_WATERMARK_NAMESPACE,
@@ -52,6 +54,14 @@ from augur.domain import (
     MutationPosture,
     SearchProviderPort,
     select_projectable_claims,
+)
+from augur.gateway._cli_graph import (
+    configure_compile_doc_parser,
+    configure_correlate_parser,
+    configure_outline_parser,
+    handle_compile_doc_cli,
+    handle_correlate_cli,
+    handle_outline_cli,
 )
 from augur.gateway.bedrock_runtime import (
     BedrockPortOverrides,
@@ -74,6 +84,12 @@ type GuardedSearchPort = Annotated[SearchProviderPort, InstanceGuard(SearchProvi
 type GuardedLakePort = Annotated[ArtifactLakePort, InstanceGuard(ArtifactLakePort)]
 type GuardedIndexPort = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort)]
 type GuardedStatePort = Annotated[OperationalStatePort, InstanceGuard(OperationalStatePort)]
+type GuardedGraphPort = Annotated[CorpusGraphPort, InstanceGuard(CorpusGraphPort)]
+type GuardedWindowExtractor = Annotated[WindowExtractionPort, InstanceGuard(WindowExtractionPort)]
+type GuardedClusterAdjudicator = Annotated[
+    ClusterAdjudicatorPort,
+    InstanceGuard(ClusterAdjudicatorPort),
+]
 type GuardedConnector = Annotated[ConnectorPort, InstanceGuard(ConnectorPort)]
 type GuardedHttpClient = Annotated[httpx.AsyncClient, InstanceGuard(httpx.AsyncClient)]
 type BoundedCliTimeoutSec = Annotated[FiniteFloat, Field(gt=0.0, le=600.0)]
@@ -90,6 +106,9 @@ class AugurCliDependencies(BaseModel):
     artifact_lake: GuardedLakePort | None = None
     hybrid_index: GuardedIndexPort | None = None
     state_store: GuardedStatePort | None = None
+    corpus_graph: GuardedGraphPort | None = None
+    window_extractor_override: GuardedWindowExtractor | None = None
+    cluster_adjudicator_override: GuardedClusterAdjudicator | None = None
     connectors: Annotated[
         tuple[GuardedConnector, ...],
         WIRE_TUPLE_VALIDATOR,
@@ -265,6 +284,15 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     _add_research_and_ingest_parsers(sub)
     _add_publish_mcp_seal_parsers(sub)
+    configure_compile_doc_parser(
+        sub.add_parser("compile-doc", help="Compile a UTF-8 document into a G_d subgraph.")
+    )
+    configure_outline_parser(
+        sub.add_parser("outline", help="Render zero-LLM hierarchical outline for doc_sha256.")
+    )
+    configure_correlate_parser(
+        sub.add_parser("correlate", help="Correlate compiled G_d subgraphs into G_Sigma.")
+    )
     return parser
 
 
@@ -281,6 +309,7 @@ def _resolve_ports_for_cli(
         artifact_lake=(deps.artifact_lake if deps is not None else None),
         hybrid_index=(deps.hybrid_index if deps is not None else None),
         state_store=(deps.state_store if deps is not None else None),
+        corpus_graph=(deps.corpus_graph if deps is not None else None),
     )
     raw_manifest = getattr(args, "bedrock_manifest", None)
     manifest_arg = str(raw_manifest) if raw_manifest is not None else None
@@ -522,6 +551,10 @@ def _handle_mcp(
             search_provider=deps.search_provider,
             artifact_lake=deps.artifact_lake,
             hybrid_index=deps.hybrid_index,
+            state_store=deps.state_store,
+            corpus_graph=deps.corpus_graph,
+            window_extractor_override=deps.window_extractor_override,
+            cluster_adjudicator_override=deps.cluster_adjudicator_override,
             synthesizer_model_override=deps.synthesizer_model_override,
             falsifier_model_override=deps.falsifier_model_override,
         )
@@ -543,12 +576,40 @@ def _handle_mcp(
     return 0
 
 
+def _dispatch_graph_cli(
+    args: argparse.Namespace,
+    root: Path,
+    deps: AugurCliDependencies | None,
+    stdout: io.TextIOBase,
+) -> int | None:
+    timeout = _resolve_coro_timeout(deps)
+
+    def _sync[T](coro: Coroutine[object, object, T]) -> T:
+        return _run_coro_sync(coro, timeout_sec=timeout)
+
+    if args.command == "compile-doc":
+        ports = _resolve_ports_for_cli(args, root, deps)
+        ext = deps.window_extractor_override if deps is not None else None
+        return handle_compile_doc_cli(args, root, ports, ext, _sync, stdout)
+    if args.command == "outline":
+        ports = _resolve_ports_for_cli(args, root, deps)
+        return handle_outline_cli(args, root, ports, stdout)
+    if args.command == "correlate":
+        ports = _resolve_ports_for_cli(args, root, deps)
+        adj = deps.cluster_adjudicator_override if deps is not None else None
+        return handle_correlate_cli(args, root, ports, adj, _sync, stdout)
+    return None
+
+
 def _dispatch_cli(
     args: argparse.Namespace,
     root: Path,
     deps: AugurCliDependencies | None,
     stdout: io.TextIOBase,
 ) -> int:
+    graph_rc = _dispatch_graph_cli(args, root, deps, stdout)
+    if graph_rc is not None:
+        return graph_rc
     if args.command == "research":
         return _handle_research(args, root, deps, stdout)
     if args.command == "ingest":

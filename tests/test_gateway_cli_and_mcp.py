@@ -17,7 +17,7 @@ from typing import Final
 import httpx
 import pytest
 from alloy.domain import ValidatedCoreEnvelope
-from bedrock.aws import DynamoOperationalStateStore, S3ArtifactLake
+from bedrock.aws import AwsDynamoS3CorpusGraph, DynamoOperationalStateStore, S3ArtifactLake
 from bedrock.aws.dynamo_state import DynamoAttrValue, DynamoGetItemEnvelope, DynamoQueryEnvelope
 from bedrock.aws.s3_lake import S3GetObjectEnvelope, S3HeadObjectEnvelope
 from bedrock.domain import (
@@ -30,7 +30,7 @@ from bedrock.domain import (
     parse_credential_vault_uri,
 )
 from bedrock.index import LanceHybridIndex
-from bedrock.local import LocalCasArtifactLake, LocalSqliteStateStore
+from bedrock.local import LocalCasArtifactLake, LocalSqliteCorpusGraph, LocalSqliteStateStore
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from jezz.agents import WorkspaceSandbox
@@ -1029,6 +1029,13 @@ def _install_mock_aws_runtime(
         timeout_sec=20,
         client=dyn_mock,
     )
+    aws_graph = AwsDynamoS3CorpusGraph(
+        "augur-unit-state",
+        s3_lake,
+        region_name="us-west-2",
+        timeout_sec=20,
+        client=dyn_mock,
+    )
     recorded_lance: list[tuple[object, str]] = []
 
     def _s3_factory(
@@ -1051,6 +1058,16 @@ def _install_mock_aws_runtime(
         _ = (table_name, region_name, timeout_sec)
         return dyn_store
 
+    def _aws_graph_factory(
+        table_name: str,
+        artifact_lake: ArtifactLakePort,
+        *,
+        region_name: str = "us-east-1",
+        timeout_sec: int = 15,
+    ) -> AwsDynamoS3CorpusGraph:
+        _ = (table_name, artifact_lake, region_name, timeout_sec)
+        return aws_graph
+
     def _lance_factory(
         storage_target: ContainedPath | str,
         *,
@@ -1063,6 +1080,7 @@ def _install_mock_aws_runtime(
 
     monkeypatch.setattr(runtime_mod, "S3ArtifactLake", _s3_factory)
     monkeypatch.setattr(runtime_mod, "DynamoOperationalStateStore", _dyn_factory)
+    monkeypatch.setattr(runtime_mod, "AwsDynamoS3CorpusGraph", _aws_graph_factory)
     monkeypatch.setattr(runtime_mod, "LanceHybridIndex", _lance_factory)
     return s3_lake, s3_index, dyn_store, recorded_lance
 
@@ -1076,6 +1094,7 @@ def test_resolve_bedrock_runtime_ports_local_aws_and_containment(
     assert isinstance(local_ports.artifact_lake, LocalCasArtifactLake)
     assert isinstance(local_ports.hybrid_index, LanceHybridIndex)
     assert isinstance(local_ports.state_store, LocalSqliteStateStore)
+    assert isinstance(local_ports.corpus_graph, LocalSqliteCorpusGraph)
     assert local_ports.is_aws_backed is False
 
     _write_sample_bedrock_manifest(tmp_path / "bedrock.toml")
@@ -1087,6 +1106,7 @@ def test_resolve_bedrock_runtime_ports_local_aws_and_containment(
     aws_rel_ports = resolve_bedrock_runtime_ports(tmp_path, manifest_path="bedrock.toml")
     assert isinstance(aws_rel_ports.artifact_lake, S3ArtifactLake)
     assert isinstance(aws_rel_ports.state_store, DynamoOperationalStateStore)
+    assert isinstance(aws_rel_ports.corpus_graph, AwsDynamoS3CorpusGraph)
     assert aws_rel_ports.is_aws_backed is True
     assert recorded_lance[-1] == ("s3://augur-unit-test-lake/lancedb", "augur_passages")
 
@@ -1303,10 +1323,10 @@ async def test_cli_mcp_capacities_flags_and_version_0_2_0(
         assert rc_escape == 1 and "traversal" in bad_err.getvalue()
 
     assert captured_manifests == ["bedrock.toml", "bedrock.toml"]
-    assert mcp_mod._SERVER_VERSION == "0.3.0"
+    assert mcp_mod._SERVER_VERSION == "0.4.0"
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["version"] == "0.3.0"
+    assert pyproject["project"]["version"] == "0.4.0"
 
 
 def _make_gateway_dossier(
@@ -1595,3 +1615,131 @@ async def test_mcp_plane_b_connector_errors_and_invalid_dossiers_fail_closed(
         )
         with pytest.raises(ToolError, match=expected_substr):
             _ = await fault_srv.call_tool("faulty_plane_b_action", {})
+
+
+def test_cli_compile_doc_outline_and_correlate_commands(tmp_path: Path) -> None:
+    """CLI compile-doc, outline, and correlate execute end-to-end against local bedrock ports."""
+    doc_a = ContainedPath.from_parts(tmp_path, "docs/spec_a.md").resolved_path
+    doc_b = ContainedPath.from_parts(tmp_path, "docs/spec_b.md").resolved_path
+    doc_a.parent.mkdir(parents=True, exist_ok=True)
+    doc_a.write_text(
+        "# Spec A\n\n## Findings\n\nProtocol Z sustains 99% availability if quorum nodes >= 3.\n",
+        encoding="utf-8",
+    )
+    doc_b.write_text(
+        "# Spec B\n\n## Findings\n\nProtocol Z sustains 99% availability across regional zones.\n",
+        encoding="utf-8",
+    )
+    deps = AugurCliDependencies()
+    rep_a = _invoke_cli_json(
+        (
+            "compile-doc",
+            "--input",
+            "docs/spec_a.md",
+            "--namespace",
+            "cli_ns",
+            "--output",
+            "out/a.json",
+        ),
+        tmp_path,
+        deps,
+    )
+    rep_b = _invoke_cli_json(
+        ("compile-doc", "--input", "docs/spec_b.md", "--namespace", "cli_ns"),
+        tmp_path,
+        deps,
+    )
+    sha_a, sha_b = str(rep_a["doc_sha256"]), str(rep_b["doc_sha256"])
+    out_json = _invoke_cli_json(
+        ("outline", "--doc-sha256", sha_a, "--namespace", "cli_ns"),
+        tmp_path,
+        deps,
+    )
+    assert "Protocol Z" in str(out_json["outline"])
+
+    md_out, md_err = io.StringIO(), io.StringIO()
+    assert (
+        run_augur_cli(
+            ("outline", "--doc-sha256", sha_a, "--namespace", "cli_ns", "--format", "markdown"),
+            stdout=md_out,
+            stderr=md_err,
+            workspace_root=tmp_path,
+            deps=deps,
+        )
+        == 0
+    )
+    assert "[section:" in md_out.getvalue()
+
+    corr = _invoke_cli_json(
+        (
+            "correlate",
+            "--namespace",
+            "cli_ns",
+            "--doc-sha256",
+            sha_a,
+            "--doc-sha256",
+            sha_b,
+            "--output",
+            "out/corr.json",
+        ),
+        tmp_path,
+        deps,
+    )
+    assert corr["overlay_version"] == 1
+
+
+async def test_mcp_compile_document_render_outline_and_correlate_tools(tmp_path: Path) -> None:
+    """Stdio MCP exposes compile, outline, and correlate tools under READ_ONLY posture."""
+    doc_file = ContainedPath.from_parts(tmp_path, "notes/item.md").resolved_path
+    doc_file.parent.mkdir(parents=True, exist_ok=True)
+    doc_file.write_text(
+        "# Note B\n\n## Findings\n\nProtocol Q achieves 42% compression on telemetry logs.\n",
+        encoding="utf-8",
+    )
+    srv = build_augur_mcp_server(tmp_path, session_ceiling=MutationPosture.READ_ONLY)
+    tool_names = {t.name for t in await srv.list_tools()}
+    assert {
+        "augur_compile_document",
+        "augur_render_outline",
+        "augur_correlate_corpus",
+    } <= tool_names
+
+    r1 = await srv.call_tool(
+        "augur_compile_document",
+        {
+            "content_text": (
+                "# Note A\n\n## Findings\n\nProtocol Q achieves 42% compression on traces.\n"
+            ),
+            "graph_namespace": "mcp_ns",
+        },
+    )
+    r2 = await srv.call_tool(
+        "augur_compile_document",
+        {"input_path": "notes/item.md", "graph_namespace": "mcp_ns"},
+    )
+    assert isinstance(r1, CallToolResult) and isinstance(r1.structured_content, dict)
+    assert isinstance(r2, CallToolResult) and isinstance(r2.structured_content, dict)
+    sha1 = str(r1.structured_content["doc_sha256"])
+    sha2 = str(r2.structured_content["doc_sha256"])
+
+    r_out = await srv.call_tool(
+        "augur_render_outline",
+        {"doc_sha256": sha1, "graph_namespace": "mcp_ns"},
+    )
+    assert isinstance(r_out, CallToolResult) and isinstance(r_out.structured_content, dict)
+    assert "42%" in str(r_out.structured_content["outline"])
+
+    r_cor = await srv.call_tool(
+        "augur_correlate_corpus",
+        {"doc_sha256s": [sha1, sha2], "graph_namespace": "mcp_ns"},
+    )
+    assert isinstance(r_cor, CallToolResult) and isinstance(r_cor.structured_content, dict)
+    assert r_cor.structured_content["overlay_version"] == 1
+
+    with pytest.raises(ToolError, match="traversal"):
+        _ = await srv.call_tool("augur_compile_document", {"input_path": "../outside.md"})
+    with pytest.raises(ToolError, match="not found"):
+        _ = await srv.call_tool(
+            "augur_render_outline",
+            {"doc_sha256": "f" * 64, "graph_namespace": "mcp_ns"},
+        )

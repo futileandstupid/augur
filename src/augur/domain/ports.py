@@ -1,15 +1,21 @@
-"""Hexagonal port protocols for dual-plane connectors, search, and upstream citation verifiers."""
+"""Hexagonal port protocols for dual-plane connectors, search, citations, and vertex blocking."""
 
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Protocol, runtime_checkable
 
 from alloy.domain import ValidatedCoreEnvelope
 from bedrock.domain import (
     ArtifactLakePort,
     ArtifactWriteReceipt,
+    BoundedSearchTopK,
+    EmbeddingVectorTuple,
+    GraphVertexRecord,
+    GraphVertexSearchHit,
     HybridIndexPort,
     IndexedPassage,
+    OptionalShortText,
 )
-from jezz.guards import IdentifierStr, ShortText
+from jezz.guards import FiniteFloat, IdentifierStr, NonNegativeInt, ShortText
 from pydantic import Field
 
 from augur.domain.bounds import BoundedHttpTimeoutSec
@@ -87,4 +93,33 @@ class UpstreamCitationVerifierPort(Protocol):
         max_hop_depth: BoundedCitationHopDepth = 1,
     ) -> CitationVerificationOutput:
         """Resolve upstream citations within <= 1 hop and archive primary or abstract blobs."""
+        ...
+
+
+@runtime_checkable
+class VertexBlockingIndexPort(Protocol):
+    """Hybrid BM25 + vector vertex candidate blocking port satisfied by ``LanceHybridIndex``."""
+
+    def upsert_graph_vertices(
+        self,
+        vertices: Annotated[Sequence[GraphVertexRecord], Field(max_length=1000)],
+        *,
+        embeddings: (
+            Annotated[Mapping[IdentifierStr, EmbeddingVectorTuple], Field(max_length=1000)] | None
+        ) = None,
+    ) -> NonNegativeInt:
+        """Upsert ``GraphVertexRecord`` entries for cross-document hybrid blocking."""
+        ...
+
+    def search_graph_vertices(
+        self,
+        graph_namespace: IdentifierStr,
+        query_text: ShortText,
+        *,
+        node_kind: OptionalShortText = "",
+        query_embedding: EmbeddingVectorTuple = (),
+        top_k: BoundedSearchTopK = 10,
+        lexical_weight: FiniteFloat = 0.5,
+    ) -> tuple[GraphVertexSearchHit, ...]:
+        """Retrieve top-K candidate ``GraphVertexSearchHit`` matches ordered by ``fused_score``."""
         ...

@@ -9,7 +9,13 @@ from typing import Annotated, Final
 
 import httpx
 from alloy.domain import ValidatedCoreEnvelope
-from bedrock.domain import ArtifactLakePort, CasConflictError, HybridIndexPort
+from bedrock.domain import (
+    ArtifactLakePort,
+    CasConflictError,
+    CorpusGraphPort,
+    HybridIndexPort,
+    OperationalStatePort,
+)
 from jezz.agents.providers import GuardedProviderModel
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
@@ -25,6 +31,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
+from augur.compiler import ClusterAdjudicatorPort, WindowExtractionPort
 from augur.domain import (
     BoundedAgentTurnTimeoutSec,
     BoundedIngestBatchLimit,
@@ -35,6 +42,10 @@ from augur.domain import (
     MutationPostureRank,
     SearchProviderPort,
     admits_callable_posture,
+)
+from augur.gateway._mcp_graph import (
+    GraphMcpPortBundle,
+    register_graph_mcp_tools,
 )
 from augur.gateway.bedrock_runtime import (
     BedrockPortOverrides,
@@ -54,8 +65,15 @@ type ConnectorSeq = Annotated[Sequence[GuardedConnector], Field(max_length=32)]
 type GuardedSearchPort = Annotated[SearchProviderPort, InstanceGuard(SearchProviderPort)]
 type GuardedLakePort = Annotated[ArtifactLakePort, InstanceGuard(ArtifactLakePort)]
 type GuardedIndexPort = Annotated[HybridIndexPort, InstanceGuard(HybridIndexPort)]
+type GuardedStatePort = Annotated[OperationalStatePort, InstanceGuard(OperationalStatePort)]
+type GuardedGraphPort = Annotated[CorpusGraphPort, InstanceGuard(CorpusGraphPort)]
+type GuardedWindowExtractor = Annotated[WindowExtractionPort, InstanceGuard(WindowExtractionPort)]
+type GuardedClusterAdjudicator = Annotated[
+    ClusterAdjudicatorPort,
+    InstanceGuard(ClusterAdjudicatorPort),
+]
 
-_SERVER_VERSION: Final[str] = "0.3.0"
+_SERVER_VERSION: Final[str] = "0.4.0"
 _MCP_TOOL_BOUNDARY_ERRORS: Final[tuple[type[BaseException], ...]] = (
     CasConflictError,
     ValidationError,
@@ -86,6 +104,10 @@ class AugurMcpDependencies(BaseModel):
     search_provider: GuardedSearchPort | None = None
     artifact_lake: GuardedLakePort | None = None
     hybrid_index: GuardedIndexPort | None = None
+    state_store: GuardedStatePort | None = None
+    corpus_graph: GuardedGraphPort | None = None
+    window_extractor_override: GuardedWindowExtractor | None = None
+    cluster_adjudicator_override: GuardedClusterAdjudicator | None = None
     synthesizer_model_override: GuardedProviderModel | None = None
     falsifier_model_override: GuardedProviderModel | None = None
 
@@ -349,6 +371,26 @@ def build_augur_mcp_server(
         description="Normalize upstream connector records into Alloy ValidatedCoreEnvelopes.",
         annotations=_READ_ONLY_ANNOTATIONS,
         structured_output=True,
+    )
+    graph_bundle = GraphMcpPortBundle(
+        overrides=BedrockPortOverrides(
+            artifact_lake=(runtime_deps.artifact_lake if runtime_deps is not None else None),
+            hybrid_index=(runtime_deps.hybrid_index if runtime_deps is not None else None),
+            state_store=(runtime_deps.state_store if runtime_deps is not None else None),
+            corpus_graph=(runtime_deps.corpus_graph if runtime_deps is not None else None),
+        ),
+        window_extractor=(
+            runtime_deps.window_extractor_override if runtime_deps is not None else None
+        ),
+        cluster_adjudicator=(
+            runtime_deps.cluster_adjudicator_override if runtime_deps is not None else None
+        ),
+    )
+    register_graph_mcp_tools(
+        server,
+        anchor=anchor,
+        bundle=graph_bundle,
+        bedrock_manifest=bedrock_manifest,
     )
     return server
 

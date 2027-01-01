@@ -50,6 +50,7 @@ _SCOPE_IDS: Final[tuple[str, ...]] = (
     "scope_augur_sandbox",
     "scope_augur_connectors",
     "scope_augur_kernel",
+    "scope_augur_compiler",
     "scope_augur_gateway",
 )
 
@@ -149,6 +150,11 @@ def _classify_scope_bucket(rel_path: str) -> str:
         return "scope_augur_connectors"
     if rel_path.startswith("src/augur/kernel/") or rel_path == "tests/test_research_kernel.py":
         return "scope_augur_kernel"
+    if rel_path.startswith("src/augur/compiler/") or rel_path in {
+        "tests/test_compiler_and_correlator.py",
+        "tests/test_crucible_corpus.py",
+    }:
+        return "scope_augur_compiler"
     if rel_path.startswith("src/augur/gateway/") or rel_path in {
         "tests/test_gateway_cli_and_mcp.py",
         "tests/test_quotes_and_citations.py",
@@ -183,8 +189,14 @@ def _build_consolidated_mandate(
         "scope_augur_sandbox": frozenset({"scope_augur_domain"}),
         "scope_augur_connectors": frozenset({"scope_augur_domain"}),
         "scope_augur_kernel": frozenset({"scope_augur_domain"}),
+        "scope_augur_compiler": frozenset({"scope_augur_domain", "scope_augur_kernel"}),
         "scope_augur_gateway": frozenset(
-            {"scope_augur_domain", "scope_augur_connectors", "scope_augur_kernel"}
+            {
+                "scope_augur_domain",
+                "scope_augur_connectors",
+                "scope_augur_kernel",
+                "scope_augur_compiler",
+            }
         ),
     }
     scopes = tuple(
@@ -199,7 +211,7 @@ def _build_consolidated_mandate(
     )
     invariants = tuple(inv for mandate in charter.mandate_queue for inv in mandate.invariants)
     return EngineeringMandate(
-        mandate_id="MND-AUGUR-V030",
+        mandate_id="MND-AUGUR-V040",
         title=charter.title,
         objective=charter.vision,
         invariants=invariants,
@@ -304,7 +316,7 @@ def seal_augur_workspace(
         msg = f"No governed source units discovered under '{resolved_root}'."
         raise ValueError(msg)
 
-    permit = CodePermit.full_book("PERMIT-AUGUR-V030")
+    permit = CodePermit.full_book("PERMIT-AUGUR-V040")
     final_rep, bp, cert = _verify_and_issue_occupancy(resolved_root, units, permit, gate_runner)
     dossier = EngineeringDossier(
         mandate=_build_consolidated_mandate(charter, units),
