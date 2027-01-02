@@ -47,6 +47,7 @@ from augur.domain.citations import (
     clamp_citation_hop_depth,
 )
 from augur.domain.crucible_metrics import (
+    MAX_BACKPATCH_STATEMENT_COUNT,
     MAX_OUTLINE_COMPRESSION_INPUT_BYTES,
     BasisPointsInt,
     CorpusCorrelationReport,
@@ -54,6 +55,7 @@ from augur.domain.crucible_metrics import (
     CrucibleDocumentMetrics,
     KindCountMap,
     compute_outline_compression_bps,
+    is_discriminative_backpatch_feature,
     render_crucible_benchmark_markdown,
 )
 from augur.domain.graph_schema import (
@@ -144,6 +146,7 @@ from augur.domain.schemas import (
 __all__ = (
     "AGY_LOOPBACK_PREFIX",
     "MAX_AGENT_TURN_TIMEOUT_SEC",
+    "MAX_BACKPATCH_STATEMENT_COUNT",
     "MAX_CITATION_HOP_DEPTH",
     "MAX_HTTP_TIMEOUT_SEC",
     "MAX_MONTY_DURATION_MS",
@@ -260,6 +263,7 @@ __all__ = (
     "hydrate_graph_edge",
     "hydrate_graph_node",
     "is_antigravity_model_spec",
+    "is_discriminative_backpatch_feature",
     "posture_to_rank",
     "render_crucible_benchmark_markdown",
     "render_document_outline",

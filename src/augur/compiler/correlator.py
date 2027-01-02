@@ -404,6 +404,41 @@ def _block_cross_doc_statement_pairs(
     return ordered_pairs[:256]
 
 
+def _discard_contested_pair_corroboration(
+    corroborated: Mapping[str, set[str]],
+    pair: frozenset[str],
+) -> None:
+    endpoints = tuple(pair)
+    if len(endpoints) != 2:
+        return
+    left, right = endpoints[0], endpoints[1]
+    left_peers = corroborated.get(left)
+    if left_peers is not None:
+        left_peers.discard(right)
+    right_peers = corroborated.get(right)
+    if right_peers is not None:
+        right_peers.discard(left)
+
+
+def _prune_contested_corroborations(
+    cross_edges: Sequence[GraphEdge],
+    corroborated: dict[str, set[str]],
+    contested_pairs: set[frozenset[str]],
+) -> list[GraphEdge]:
+    if not contested_pairs:
+        return list(cross_edges)
+    for pair in contested_pairs:
+        _discard_contested_pair_corroboration(corroborated, pair)
+    return [
+        edge
+        for edge in cross_edges
+        if not (
+            edge.edge_kind == EdgeKind.GROUNDS
+            and frozenset({edge.source_id, edge.target_id}) in contested_pairs
+        )
+    ]
+
+
 async def _adjudicate_blocked_pairs(
     pairs: Sequence[tuple[StatementNode, StatementNode]],
     adjudicator: ClusterAdjudicatorPort,
@@ -417,6 +452,7 @@ async def _adjudicate_blocked_pairs(
     corroborated: dict[str, set[str]] = {}
     contesting_by_target: dict[str, list[StatementNode]] = {}
     rationale_by_target: dict[str, str] = {}
+    contested_pairs: set[frozenset[str]] = set()
 
     budget = LoopBudget(max_steps=len(pairs) + 4)
     for st_a, st_b in pairs:
@@ -447,9 +483,11 @@ async def _adjudicate_blocked_pairs(
             corroborated.setdefault(st_a.node_id, set()).add(st_b.node_id)
             corroborated.setdefault(st_b.node_id, set()).add(st_a.node_id)
         else:
+            contested_pairs.add(frozenset({st_a.node_id, st_b.node_id}))
             contesting_by_target.setdefault(st_b.node_id, []).append(st_a)
             rationale_by_target[st_b.node_id] = decision.rationale[:512]
-    return cross_edges, corroborated, contesting_by_target, rationale_by_target
+    pruned_edges = _prune_contested_corroborations(cross_edges, corroborated, contested_pairs)
+    return pruned_edges, corroborated, contesting_by_target, rationale_by_target
 
 
 def _promote_corpus_facts(

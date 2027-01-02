@@ -223,9 +223,11 @@ _WINDOW_EXTRACTOR_INSTRUCTIONS: Final[str] = (
     "trailing hyphens and never splice with '...' or '…').\n"
     "2. Keep verbatim_quote null unless subtype is 'direct_quote' quoting explicit '\"...\"' text "
     "appearing verbatim in window_text.\n"
-    "3. Synthesize at most 8-12 high-signal telegraphic statements per window to compress prose; "
-    "link actors, referents, temporals, scopes, and [cite_key]s via actor_keys, referent_keys, "
-    "temporal_keys, scope_keys, and cited_bib_keys.\n"
+    "3. Respect the prompt's Target Compression Budget: merge related facts from the same "
+    "paragraph into <= 110-char telegraphic outline_clause strings (no filler prose) so total "
+    "clauses + scopes stay < 45% of Window UTF-8 Text bytes; link actors, referents, temporals, "
+    "scopes, and [cite_key]s via actor_keys, referent_keys, temporal_keys, scope_keys, and "
+    "cited_bib_keys.\n"
     "4. Use relations only for valid ontology edges (e.g. 'part_of' between referent/actor/event, "
     "or 'grounds'/'rebuts_claim'/'undercuts_warrant'/'undermines_premise' between statements)."
 )
@@ -985,15 +987,28 @@ class DeterministicRuleWindowExtractor:
         )
 
 
+def _compute_window_statement_budget(window_byte_len: int) -> int:
+    if window_byte_len <= 360:
+        return 1
+    return min(8, max(2, window_byte_len // 550))
+
+
 def _format_window_llm_prompt(window: CompilerWindowInput) -> str:
     terms_txt = ", ".join(f"{t.term}={t.expansion}" for t in window.symbol_table.defined_terms[:32])
     bib_txt = ", ".join(b.cite_key for b in window.symbol_table.bibliography_entries[:32])
+    win_byte_len = len(window.window_text.encode("utf-8"))
+    stmt_cap = _compute_window_statement_budget(win_byte_len)
+    budget_txt = (
+        f"at most {stmt_cap} telegraphic statements (each outline_clause <= 110 chars; "
+        f"total clauses + scopes < 45% of {win_byte_len} raw window bytes)"
+    )
     return "\n".join(
         [
             f"Section Breadcrumb: {window.section_breadcrumb} (subtype={window.section_subtype})",
             f"Artifact Class: {window.symbol_table.artifact_class}",
             f"Defined Terms: {terms_txt or 'none'}",
             f"Bibliography Keys: {bib_txt or 'none'}",
+            f"Target Compression Budget: {budget_txt}",
             "",
             "Window UTF-8 Text:",
             window.window_text,

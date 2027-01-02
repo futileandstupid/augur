@@ -42,23 +42,23 @@
   "resolutions": [
     {
       "axis": "domain_ontology",
-      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, ExternalCitationRef attribution seam, closed 8-node/16-edge GraphNode and GraphEdge ontology with bedrock CorpusGraphPort bijection and Z3 FactSubtype, outline-compression, and window-deadline kernels, frozen CrucibleDocumentMetrics and CrucibleBenchmarkReport schemas, MontyResourceEnvelope, and SearchProviderPort.",
+      "summary": "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, ExternalCitationRef attribution seam, closed 8-node/16-edge GraphNode and GraphEdge ontology with bedrock CorpusGraphPort bijection and Z3 FactSubtype, outline-compression, window-deadline, and backpatch-specificity kernels, frozen crucible telemetry schemas, MontyResourceEnvelope, and SearchProviderPort.",
       "decided_constraints": [
-        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, ExternalCitationRef attribution seam, closed 8-node/16-edge GraphNode and GraphEdge ontology with bedrock CorpusGraphPort bijection and Z3 FactSubtype, outline-compression, and window-deadline kernels, frozen CrucibleDocumentMetrics and CrucibleBenchmarkReport schemas, MontyResourceEnvelope, and SearchProviderPort."
+        "Dual-Plane ConnectorPort, EpistemicDossier with SHA-256 ProvenanceSpan closure across cas:// and s3:// URIs, ExternalCitationRef attribution seam, closed 8-node/16-edge GraphNode and GraphEdge ontology with bedrock CorpusGraphPort bijection and Z3 FactSubtype, outline-compression, window-deadline, and backpatch-specificity kernels, frozen crucible telemetry schemas, MontyResourceEnvelope, and SearchProviderPort."
       ]
     },
     {
       "axis": "hazard_mutation_policy",
-      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY citation verification, OperationalStatePort checkpointed concurrent window compilation with scaled multi-retry deadlines and draft graph pre-validation, mandatory SCOPED_BY inheritance on FactNode promotion, SUPPORTED-only Capacities draft projection, and zero Capacities DEL endpoints.",
+      "summary": "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY citation verification, OperationalStatePort checkpointed concurrent window compilation, specificity-filtered Pass 3 backpatching, mandatory SCOPED_BY inheritance and contestation mutual exclusion on FactNode promotion, and zero Capacities DEL endpoints.",
       "decided_constraints": [
-        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY citation verification, OperationalStatePort checkpointed concurrent window compilation with scaled multi-retry deadlines and draft graph pre-validation, mandatory SCOPED_BY inheritance on FactNode promotion, SUPPORTED-only Capacities draft projection, and zero Capacities DEL endpoints."
+        "Host-only pass/keychain/op/env vault URI resolution, gateway-isolated Monty CodeMode with bedrock ArtifactLakePort spills, clamped [1, 30]s HTTP timeouts, <= 1 hop READ_ONLY citation verification, OperationalStatePort checkpointed concurrent window compilation, specificity-filtered Pass 3 backpatching, mandatory SCOPED_BY inheritance and contestation mutual exclusion on FactNode promotion, and zero Capacities DEL endpoints."
       ]
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft wire boundary (#21), v0.3.0 verbatim anchor-quote span resolution (#24), v0.4.0 8-node/16-edge graph compiler and correlator (#26), v0.5.0 MCP LLM parity and crucible benchmark (#28), v0.5.1 agy CLI display-model alias mapping, and v0.5.2 concurrent window retry budget.",
+      "summary": "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft (#21), v0.3.0 anchor-quote resolution (#24), v0.4.0 graph compiler (#26), v0.5.0-v0.5.2 MCP LLM parity, crucible benchmark, agy aliases, and concurrent windows (#28), and v0.6.0 compression and adjudication hygiene.",
       "decided_constraints": [
-        "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft wire boundary (#21), v0.3.0 verbatim anchor-quote span resolution (#24), v0.4.0 8-node/16-edge graph compiler and correlator (#26), v0.5.0 MCP LLM parity and crucible benchmark (#28), v0.5.1 agy CLI display-model alias mapping, and v0.5.2 concurrent window retry budget."
+        "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft (#21), v0.3.0 anchor-quote resolution (#24), v0.4.0 graph compiler (#26), v0.5.0-v0.5.2 MCP LLM parity, crucible benchmark, agy aliases, and concurrent windows (#28), and v0.6.0 compression and adjudication hygiene."
       ]
     }
   ],
@@ -1096,6 +1096,105 @@
         "Live network calls during default uv run pytest execution."
       ],
       "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-14-BACKPATCH-OUTLINE-ADJUDICATION-V060",
+      "title": "Feat — Specificity-Filtered Caveat Back-Patching, Deduplicated Outline Compression, and Symmetric Contestation Hygiene (v0.6.0)",
+      "objective": "Eliminate umbrella-referent caveat fan-out via Z3-proved is_discriminative_backpatch_feature and top-2 specificity ranking in Pass 3 linker, compress rendered outlines via non-redundant inline annotations, (S#) / [scope_ref: S#] multi-attachment scope deduplication, and byte-proportional Pass 2 window budgets, eliminate false deterministic polarity contests and enforce corroboration/contestation mutual exclusion in G_Sigma correlation, and release augur v0.6.0.",
+      "invariants": [
+        {
+          "invariant_id": "INV-045",
+          "statement": "INV-BACKPATCH-SPEC-001: is_discriminative_backpatch_feature is deductively Z3-proved over 1 <= feature_stmt_freq <= total_statements <= 100000, and Pass 3 caveat back-patching filters out umbrella document-wide referents/tokens (>35% statement frequency above 2 occurrences) and bounds each late caveat statement to at most 2 highest-specificity headline targets.",
+          "verification_symbol": "augur.domain.crucible_metrics.is_discriminative_backpatch_feature"
+        },
+        {
+          "invariant_id": "INV-046",
+          "statement": "INV-OUTLINE-COMPACT-002: render_document_outline omits inline actor/referent/temporal echo tags already present in the item clause, deduplicates scopes shared by >= 2 items into first-occurrence (S#) definitions plus inline [scope_ref: S#] references, omits empty bibliography leaf sections, and _format_window_llm_prompt enforces byte-proportional statement budgets.",
+          "verification_symbol": "augur.domain.outline.render_document_outline"
+        },
+        {
+          "invariant_id": "INV-047",
+          "statement": "INV-CORRELATE-HYGIENE-003: DeterministicRuleClusterAdjudicator prevents reverse-direction statutory-undercut corroboration, contrasting-subject (Super PAC vs 501(c)(4)) false rebuttals, and privational-verb polarity inversions, while correlate_corpus_graphs enforces mutual exclusion so contested statement pairs are never merged into the same corroborated FactNode cluster.",
+          "verification_symbol": "augur.compiler.correlator.correlate_corpus_graphs"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_domain_v060",
+          "owned_files": [
+            "src/augur/__init__.py",
+            "src/augur/domain/__init__.py",
+            "src/augur/domain/crucible_metrics.py",
+            "src/augur/domain/outline.py"
+          ],
+          "contract_symbols": [
+            "augur.domain.crucible_metrics.is_discriminative_backpatch_feature",
+            "augur.domain.outline.render_document_outline"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_compiler_v060",
+          "owned_files": [
+            "src/augur/compiler/_adjudication.py",
+            "src/augur/compiler/_extractors.py",
+            "src/augur/compiler/correlator.py",
+            "src/augur/compiler/linker.py"
+          ],
+          "contract_symbols": [
+            "augur.compiler.linker.link_document_graph",
+            "augur.compiler._adjudication.DeterministicRuleClusterAdjudicator",
+            "augur.compiler.correlator.correlate_corpus_graphs"
+          ],
+          "depends_on": [
+            "scope_augur_domain_v060"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_gateway_v060",
+          "owned_files": [
+            ".github/workflows/jbc-gate.yml",
+            "blueprint.json",
+            "pyproject.toml",
+            "src/augur/gateway/mcp_server.py",
+            "src/augur/gateway/sealer.py",
+            "uv.lock"
+          ],
+          "contract_symbols": [
+            "augur.gateway.mcp_server.build_augur_mcp_server",
+            "augur.gateway.sealer.seal_augur_workspace"
+          ],
+          "depends_on": [
+            "scope_augur_compiler_v060",
+            "scope_augur_domain_v060"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_v060_tests",
+          "owned_files": [
+            "tests/test_compiler_and_correlator.py",
+            "tests/test_crucible_corpus.py",
+            "tests/test_gateway_cli_and_mcp.py",
+            "tests/test_graph_domain_and_outline.py"
+          ],
+          "contract_symbols": [
+            "test_is_discriminative_backpatch_feature_and_scope_ref_deduplication",
+            "test_umbrella_referent_backpatch_suppression_and_contestation_hygiene"
+          ],
+          "depends_on": [
+            "scope_augur_compiler_v060",
+            "scope_augur_domain_v060",
+            "scope_augur_gateway_v060"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Importing pydantic_ai inside augur.domain.",
+        "Live network calls during default uv run pytest execution."
+      ],
+      "open_ambiguities": []
     }
   ],
   "mandate_dependencies": [],
@@ -1475,7 +1574,35 @@
       ],
       "escalated_triggers": [],
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-14-BACKPATCH-OUTLINE-ADJUDICATION-V060",
+      "disposition": "in_package",
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 10,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 26,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:47235545bb7c962a73778829aa2b6b65e11fda1a889b686223b1701df9b2362a"
+  "charter_seal": "sha256:12ed39a421dbf8f7c6bdc10f16d380bfab9543026c6b929626ee6af755af22eb"
 }

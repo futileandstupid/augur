@@ -1324,10 +1324,10 @@ async def test_cli_mcp_capacities_flags_and_version_0_2_0(
         assert rc_escape == 1 and "traversal" in bad_err.getvalue()
 
     assert captured_manifests == ["bedrock.toml", "bedrock.toml"]
-    assert mcp_mod._SERVER_VERSION == "0.5.2"
+    assert mcp_mod._SERVER_VERSION == "0.6.0"
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["version"] == "0.5.2"
+    assert pyproject["project"]["version"] == "0.6.0"
 
 
 def _make_gateway_dossier(

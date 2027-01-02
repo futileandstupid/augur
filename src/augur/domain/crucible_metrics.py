@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from augur.domain.graph_schema import FactNode, GraphEdge
 
 MAX_OUTLINE_COMPRESSION_INPUT_BYTES: Final[int] = 16_777_216
+MAX_BACKPATCH_STATEMENT_COUNT: Final[int] = 100_000
 
 type BasisPointsInt = Annotated[int, Field(ge=0, le=10_000)]
 type KindCountMap = Annotated[dict[IdentifierStr, NonNegativeInt], Field(max_length=32)]
@@ -36,6 +37,25 @@ def compute_outline_compression_bps(
 ) -> BasisPointsInt:
     """Compute outline-to-raw byte ratio in clamped basis points ``[0, 10_000]``."""
     return min(10_000, (outline_byte_len * 10_000) // raw_byte_len)
+
+
+@jezz_callable
+@icontract.require(
+    lambda feature_stmt_freq, total_statements: (
+        1 <= feature_stmt_freq <= total_statements <= 100_000
+    )
+)
+@icontract.ensure(
+    lambda feature_stmt_freq, total_statements, result: (
+        result == (feature_stmt_freq <= 2 or (feature_stmt_freq * 100 <= total_statements * 35))
+    )
+)
+def is_discriminative_backpatch_feature(
+    feature_stmt_freq: PositiveInt,
+    total_statements: PositiveInt,
+) -> bool:
+    """Return True iff a referent or token is selective enough for Pass 3 caveat back-patching."""
+    return feature_stmt_freq <= 2 or (feature_stmt_freq * 100 <= total_statements * 35)
 
 
 class CorpusCorrelationReport(BaseModel):

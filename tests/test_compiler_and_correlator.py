@@ -27,8 +27,10 @@ from augur.compiler import (
     DeterministicRuleWindowExtractor,
     DraftEventSpec,
     DraftStatementSpec,
+    PairAdjudicationDecision,
     PydanticAiClusterAdjudicator,
     PydanticAiWindowExtractor,
+    WindowCheckpointPayload,
     WindowExtractionDraft,
     compile_and_persist_document,
     compile_document_windows,
@@ -45,6 +47,7 @@ from augur.domain import (
     EdgeKind,
     FactSubtype,
     GraphEdge,
+    ReferentNode,
     ScopeNode,
     StatementNode,
     derive_graph_edge_id,
@@ -629,3 +632,265 @@ async def test_window_deadline_scaling_bibliography_skip_and_relation_retry(
     t_state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "timeout.db"))
     with pytest.raises(TimeoutError, match=r"15\.0s.*Findings"):
         await compile_document_windows(spine, raw, state_store=t_state, extractor=t_ext)
+
+
+def _make_test_stmt(
+    doc_sha: str,
+    key: str,
+    clause: str,
+    polarity: str = "affirmative",
+) -> StatementNode:
+    from bedrock.domain import ProvenanceSpan
+
+    pol_lit = "negative" if polarity == "negative" else "affirmative"
+    return StatementNode(
+        node_id=derive_graph_node_id(
+            kind="statement",
+            subtype="empirical_assertion",
+            canonical_key=key,
+            doc_sha256=doc_sha,
+        ),
+        doc_sha256=doc_sha,
+        subtype="empirical_assertion",
+        outline_clause=clause,
+        polarity=pol_lit,
+        provenance_spans=(
+            ProvenanceSpan(
+                artifact_uri=f"cas://sha256/{doc_sha}",
+                artifact_sha256=doc_sha,
+                start_byte=0,
+                end_byte=32,
+            ),
+        ),
+    )
+
+
+def _make_test_edge(src_id: str, dst_id: str, kind: EdgeKind, doc_sha: str) -> GraphEdge:
+    return GraphEdge(
+        edge_id=derive_graph_edge_id(
+            source_id=src_id,
+            target_id=dst_id,
+            edge_kind=kind,
+            doc_sha256=doc_sha,
+        ),
+        source_id=src_id,
+        target_id=dst_id,
+        edge_kind=kind,
+        doc_sha256=doc_sha,
+    )
+
+
+def _build_umbrella_backpatch_batches(
+    spine_sec_ids: tuple[str, str],
+    doc_sha: str,
+) -> tuple[WindowCheckpointPayload, WindowCheckpointPayload]:
+    from bedrock.domain import ProvenanceSpan
+
+    sp = (
+        ProvenanceSpan(
+            artifact_uri=f"cas://sha256/{doc_sha}",
+            artifact_sha256=doc_sha,
+            start_byte=0,
+            end_byte=24,
+        ),
+    )
+    umb_ref = ReferentNode(
+        node_id=derive_graph_node_id(
+            kind="referent",
+            subtype="software_or_protocol",
+            canonical_key="umb",
+            doc_sha256=doc_sha,
+        ),
+        doc_sha256=doc_sha,
+        subtype="software_or_protocol",
+        canonical_name="QUIC connection",
+        identifiers=("rfc9000:quic-connection",),
+        provenance_spans=sp,
+    )
+    spec_ref = ReferentNode(
+        node_id=derive_graph_node_id(
+            kind="referent",
+            subtype="concept",
+            canonical_key="amp",
+            doc_sha256=doc_sha,
+        ),
+        doc_sha256=doc_sha,
+        subtype="concept",
+        canonical_name="3x anti-amplification limit",
+        identifiers=("rfc9000:3x-amp",),
+        provenance_spans=sp,
+    )
+    head_stmts = [
+        _make_test_stmt(doc_sha, f"h-{i}", f"General transport clause number {i} alpha beta")
+        for i in range(7)
+    ]
+    amp_stmt = _make_test_stmt(doc_sha, "h-amp", "Server enforces 3x anti-amplification limit")
+    lim_stmt = _make_test_stmt(doc_sha, "l-1", "Enforce 3x anti-amplification limit on loss timers")
+    lim_scp = ScopeNode(
+        node_id=derive_graph_node_id(
+            kind="scope",
+            subtype="exception_unless",
+            canonical_key="sc-amp",
+            doc_sha256=doc_sha,
+        ),
+        doc_sha256=doc_sha,
+        subtype="exception_unless",
+        constraint_outline="unless client address ownership is confirmed",
+        provenance_spans=sp,
+    )
+    h_edges = [
+        edge
+        for st in (*head_stmts, amp_stmt)
+        for edge in (
+            _make_test_edge(spine_sec_ids[0], st.node_id, EdgeKind.CONTAINS_ITEM, doc_sha),
+            _make_test_edge(st.node_id, umb_ref.node_id, EdgeKind.ABOUT_REFERENT, doc_sha),
+        )
+    ]
+    h_edges.append(
+        _make_test_edge(amp_stmt.node_id, spec_ref.node_id, EdgeKind.ABOUT_REFERENT, doc_sha)
+    )
+    l_edges = (
+        _make_test_edge(spine_sec_ids[1], lim_stmt.node_id, EdgeKind.CONTAINS_ITEM, doc_sha),
+        _make_test_edge(lim_stmt.node_id, umb_ref.node_id, EdgeKind.ABOUT_REFERENT, doc_sha),
+        _make_test_edge(lim_stmt.node_id, spec_ref.node_id, EdgeKind.ABOUT_REFERENT, doc_sha),
+        _make_test_edge(lim_stmt.node_id, lim_scp.node_id, EdgeKind.SCOPED_BY, doc_sha),
+    )
+    b1 = WindowCheckpointPayload(
+        doc_sha256=doc_sha,
+        section_id=spine_sec_ids[0],
+        window_index=0,
+        window_start_byte=1,
+        window_end_byte=40,
+        nodes=(umb_ref, spec_ref, *head_stmts, amp_stmt),
+        edges=tuple(h_edges),
+    )
+    b2 = WindowCheckpointPayload(
+        doc_sha256=doc_sha,
+        section_id=spine_sec_ids[1],
+        window_index=0,
+        window_start_byte=41,
+        window_end_byte=80,
+        nodes=(umb_ref, spec_ref, lim_stmt, lim_scp),
+        edges=l_edges,
+    )
+    return b1, b2
+
+
+async def _assert_deterministic_adjudicator_hygiene() -> None:
+    adj = DeterministicRuleClusterAdjudicator()
+    sha_a, sha_b = "1" * 64, "2" * 64
+    stat_no_line = _make_test_stmt(
+        sha_a,
+        "crs-1",
+        "Treating 49% political campaign spending as an automatic safe harbor under "
+        "IRC Section 501(c)(4) lacks statutory warrant",
+    )
+    shorthand_49 = _make_test_stmt(
+        sha_b,
+        "pp-1",
+        "501(c)(4) organizations can spend up to 49% of annual expenditures on "
+        "political campaign intervention as a safe harbor",
+    )
+    assert (await adj.adjudicate_pair(stat_no_line, shorthand_49)).relation == "undercuts_warrant"
+    assert (await adj.adjudicate_pair(shorthand_49, stat_no_line)).relation == "unrelated"
+
+    super_pac = _make_test_stmt(
+        sha_a,
+        "pac-1",
+        "Super PACs must publicly disclose donor names and contribution amounts to FEC",
+        "affirmative",
+    )
+    c4_no_disc = _make_test_stmt(
+        sha_b,
+        "c4-1",
+        "501(c)(4) orgs do not publicly disclose donor names on public IRS Form 990 filings",
+        "negative",
+    )
+    sched_b_elim = _make_test_stmt(
+        sha_a,
+        "sb-1",
+        "Treasury and IRS eliminated requirement for 501(c)(4) orgs to confidentially "
+        "report $5,000+ donors on IRS Form 990 Schedule B",
+        "affirmative",
+    )
+    assert (await adj.adjudicate_pair(super_pac, c4_no_disc)).relation == "unrelated"
+    assert (await adj.adjudicate_pair(c4_no_disc, super_pac)).relation == "unrelated"
+    assert (await adj.adjudicate_pair(sched_b_elim, c4_no_disc)).relation != "rebuts_claim"
+    assert (await adj.adjudicate_pair(c4_no_disc, sched_b_elim)).relation != "rebuts_claim"
+
+
+async def test_umbrella_referent_backpatch_suppression_and_contestation_hygiene(
+    tmp_path: Path,
+) -> None:
+    """Suppresses umbrella referent back-patch fan-out and false deterministic polarity contests."""
+    raw = (
+        b"# Spec\n\n## Findings\n\nBody findings paragraph text.\n\n"
+        b"## Limitations\n\nBody limitation text.\n"
+    )
+    sha = compute_sha256_hex(raw)
+    spine = segment_document_spine(raw, artifact_uri=f"cas://sha256/{sha}", doc_sha256=sha)
+    find_sec = next(s for s in spine.sections if s.subtype == "findings")
+    lim_sec = next(s for s in spine.sections if s.subtype == "limitations")
+    b1, b2 = _build_umbrella_backpatch_batches((find_sec.node_id, lim_sec.node_id), sha)
+    linked = link_document_graph(spine, (b1, b2), graph_namespace="umb_test")
+    bp_edges = [
+        e
+        for e in linked.edges
+        if e.edge_kind == EdgeKind.SCOPED_BY and e.edge_role == "backpatched_caveat"
+    ]
+    assert len(bp_edges) == 1
+    await _assert_deterministic_adjudicator_hygiene()
+
+    class _AsymmetricContradictingAdjudicator:
+        def __init__(self) -> None:
+            self.calls: int = 0
+
+        async def adjudicate_pair(
+            self,
+            statement_a: StatementNode,
+            statement_b: StatementNode,
+        ) -> PairAdjudicationDecision:
+            self.calls += 1
+            rel = (
+                "undercuts_warrant"
+                if statement_a.doc_sha256 < statement_b.doc_sha256
+                else "corroborates"
+            )
+            return PairAdjudicationDecision(relation=rel, rationale="Asymmetric test decision.")
+
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "asym_lake"))
+    state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "asym_state.db"))
+    g_store = LocalSqliteCorpusGraph(ContainedPath.from_parts(tmp_path, "asym_state.db"), lake)
+    doc_a = b"# A\n\n## Findings\n\nProtocol M achieves 70% throughput gain.\n"
+    doc_b = b"# B\n\n## Findings\n\nProtocol M achieves 70% throughput gain.\n"
+    ga, _ = await compile_and_persist_document(
+        doc_a,
+        graph_namespace="asym_ns",
+        artifact_lake=lake,
+        state_store=state,
+        corpus_graph=g_store,
+    )
+    gb, _ = await compile_and_persist_document(
+        doc_b,
+        graph_namespace="asym_ns",
+        artifact_lake=lake,
+        state_store=state,
+        corpus_graph=g_store,
+    )
+    asym_adj = _AsymmetricContradictingAdjudicator()
+    rep = await correlate_corpus_graphs(
+        CorpusCorrelatorConfig(
+            graph_namespace="asym_ns",
+            compiler_model="google:gemini-3.8-flash",
+            adjudicator_model="anthropic:claude-sonnet-4-6",
+        ),
+        doc_sha256s=(ga.doc_sha256, gb.doc_sha256),
+        corpus_graph=g_store,
+        adjudicator=asym_adj,
+    )
+    assert asym_adj.calls >= 2
+    assert all(
+        f.supporting_artifact_count == 1
+        for f in rep.promoted_facts
+        if f.subtype == FactSubtype.CONTESTED_DISPUTE
+    )

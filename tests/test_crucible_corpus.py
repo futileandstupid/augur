@@ -276,7 +276,7 @@ async def test_run_crucible_benchmark_builtin_five_docs_and_custom_dir(tmp_path:
     ]
     doc2 = next(d for d in report.documents if d.doc_id == "DOC-02")
     assert doc2.window_count >= 4
-    assert doc2.backpatched_scope_edges >= 1
+    assert 1 <= doc2.backpatched_scope_edges <= 16
     assert 0 <= report.mean_compression_bps <= 10_000
     assert report.total_window_retries == 0
     assert report.correlation_report.correlated_doc_count == 2

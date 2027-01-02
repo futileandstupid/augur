@@ -50,8 +50,8 @@
       "wall_rating": "compartment_wall",
       "module_count": 10,
       "max_modules": 35,
-      "public_symbol_count": 83,
-      "breaker_count": 71,
+      "public_symbol_count": 84,
+      "breaker_count": 72,
       "topological_rank": 3,
       "redline_status": "existing"
     },
@@ -506,6 +506,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur::in:MAX_BACKPATCH_STATEMENT_COUNT",
+      "room_id": "augur",
+      "symbol_name": "MAX_BACKPATCH_STATEMENT_COUNT",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur::in:MAX_CITATION_HOP_DEPTH",
       "room_id": "augur",
       "symbol_name": "MAX_CITATION_HOP_DEPTH",
@@ -869,6 +877,14 @@
       "pin_id": "augur::in:is_antigravity_model_spec",
       "room_id": "augur",
       "symbol_name": "is_antigravity_model_spec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur::in:is_discriminative_backpatch_feature",
+      "room_id": "augur",
+      "symbol_name": "is_discriminative_backpatch_feature",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1938,6 +1954,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/domain::in:MAX_BACKPATCH_STATEMENT_COUNT",
+      "room_id": "augur/domain",
+      "symbol_name": "MAX_BACKPATCH_STATEMENT_COUNT",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/domain::in:MAX_CITATION_HOP_DEPTH",
       "room_id": "augur/domain",
       "symbol_name": "MAX_CITATION_HOP_DEPTH",
@@ -2509,6 +2533,14 @@
       "pin_id": "augur/domain::in:is_antigravity_model_spec",
       "room_id": "augur/domain",
       "symbol_name": "is_antigravity_model_spec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/domain::in:is_discriminative_backpatch_feature",
+      "room_id": "augur/domain",
+      "symbol_name": "is_discriminative_backpatch_feature",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -3838,6 +3870,12 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/domain::cb:is_discriminative_backpatch_feature",
+      "room_id": "augur/domain",
+      "symbol_name": "is_discriminative_backpatch_feature",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/domain::cb:normalize_unique_tokens",
       "room_id": "augur/domain",
       "symbol_name": "normalize_unique_tokens",
@@ -4268,10 +4306,11 @@
         "derive_graph_edge_id",
         "derive_graph_node_id",
         "hydrate_document_graph",
+        "is_discriminative_backpatch_feature",
         "render_document_outline",
         "validate_edge_endpoints"
       ],
-      "call_count": 53,
+      "call_count": 54,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },
@@ -4663,5 +4702,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:1fc0c27e8594942ec23f2b8e0601ee3092f29fecfd4bdefcadfd61a59f222151"
+  "netlist_digest": "sha256:b59e76f0af9129d4abb4e46d43b0605fa64dc2169c48adf3d9fdbc558603466c"
 }
