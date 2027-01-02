@@ -62,6 +62,24 @@ _ADJUDICATOR_STOPWORDS: Final[frozenset[str]] = frozenset(
         "than",
     }
 )
+_PRIVATIONAL_POLARITY_MARKERS: Final[tuple[str, ...]] = (
+    "do not ",
+    "does not ",
+    "did not ",
+    "cannot ",
+    "must not ",
+    "shall not ",
+    "no bright-line",
+    "codifies no ",
+    "codify no ",
+    "neither ",
+    "lacks ",
+    "prohibit",
+    "eliminated requirement",
+    "eliminated the requirement",
+    "remain redacted",
+    "exempt from ",
+)
 _ADJUDICATOR_INSTRUCTIONS: Final[str] = (
     "You are an independent cross-family epistemic adjudicator correlating statements across "
     "distinct archived documents. Classify the directed epistemic relationship from statement_a "
@@ -221,29 +239,88 @@ def _significant_clause_tokens(clause: str) -> frozenset[str]:
 
 
 def _is_statutory_no_bright_line(low: str) -> bool:
-    return any(
+    if any(
         marker in low
         for marker in (
             "no bright-line",
+            "no statutory bright-line",
             "codify no ",
             "codifies no ",
             "neither irc section",
             "lacks statutory",
+            "absence of any statutory",
         )
-    )
+    ):
+        return True
+    return "facts and circumstances" in low and ("bright-line" in low or "50%" in low)
 
 
 def _is_informal_fifty_pct_warrant(low: str) -> bool:
+    if _is_statutory_no_bright_line(low):
+        return False
     return ("<50%" in low or "49%" in low) and any(
         w in low for w in ("informal", "shorthand", "rule of thumb", "safe harbor", "49%")
     )
+
+
+def _has_disjoint_subject_contrast(low_a: str, low_b: str) -> bool:
+    a_c4, b_c4 = "501(c)(4)" in low_a, "501(c)(4)" in low_b
+    a_pac = "super pac" in low_a or "section 527" in low_a
+    b_pac = "super pac" in low_b or "section 527" in low_b
+    if (a_pac and not a_c4 and b_c4) or (b_pac and not b_c4 and a_c4):
+        return True
+    return ("schedule b" in low_a) != ("schedule b" in low_b)
+
+
+def _effective_clause_polarity(stmt: StatementNode) -> Literal["affirmative", "negative"]:
+    if stmt.polarity == "negative":
+        return "negative"
+    low = stmt.outline_clause.lower()
+    if any(marker in low for marker in _PRIVATIONAL_POLARITY_MARKERS):
+        return "negative"
+    return "affirmative"
+
+
+def _classify_statutory_or_form990_rule(
+    low_a: str,
+    low_b: str,
+) -> PairAdjudicationDecision | None:
+    if _is_statutory_no_bright_line(low_a) and _is_informal_fifty_pct_warrant(low_b):
+        return PairAdjudicationDecision(
+            relation="undercuts_warrant",
+            rationale=(
+                "Statutory analysis proves IRC Section 501(c)(4) codifies no bright-line "
+                "50% threshold and applies a facts-and-circumstances test."
+            ),
+        )
+    if _is_informal_fifty_pct_warrant(low_a) and _is_statutory_no_bright_line(low_b):
+        return PairAdjudicationDecision(
+            relation="unrelated",
+            rationale="Reverse direction of statutory warrant undercut is non-corroborating.",
+        )
+    if _has_disjoint_subject_contrast(low_a, low_b):
+        return PairAdjudicationDecision(
+            relation="unrelated",
+            rationale="Contrasting statutory entity subjects or Schedule B disclosure scopes.",
+        )
+    if (
+        "do not publicly disclose" in low_a
+        and "do not publicly disclose" in low_b
+        and "form 990" in low_a
+        and "form 990" in low_b
+    ):
+        return PairAdjudicationDecision(
+            relation="corroborates",
+            rationale="Independent documents corroborate Form 990 donor nondisclosure.",
+        )
+    return None
 
 
 class DeterministicRuleClusterAdjudicator:
     """Deterministic cross-document statement-pair adjudicator for hermetic runs."""
 
     @jezz_callable
-    def __init__(self, *, min_overlap_ratio: ConfidenceScore = 0.45) -> None:
+    def __init__(self, *, min_overlap_ratio: ConfidenceScore = 0.55) -> None:
         self._min_overlap_ratio: float = float(min_overlap_ratio)
 
     @jezz_callable
@@ -254,31 +331,19 @@ class DeterministicRuleClusterAdjudicator:
     ) -> PairAdjudicationDecision:
         """Classify statutory warrant undercuts, rebuttals, and multi-source corroboration."""
         low_a, low_b = statement_a.outline_clause.lower(), statement_b.outline_clause.lower()
-        if _is_statutory_no_bright_line(low_a) and _is_informal_fifty_pct_warrant(low_b):
-            return PairAdjudicationDecision(
-                relation="undercuts_warrant",
-                rationale=(
-                    "Statutory analysis proves IRC Section 501(c)(4) codifies no bright-line "
-                    "50% threshold and applies a facts-and-circumstances test."
-                ),
-            )
-        if (
-            "do not publicly disclose" in low_a
-            and "do not publicly disclose" in low_b
-            and "form 990" in low_a
-            and "form 990" in low_b
-        ):
-            return PairAdjudicationDecision(
-                relation="corroborates",
-                rationale="Independent documents corroborate Form 990 donor nondisclosure.",
-            )
+        rule_hit = _classify_statutory_or_form990_rule(low_a, low_b)
+        if rule_hit is not None:
+            return rule_hit
 
         toks_a = _significant_clause_tokens(statement_a.outline_clause)
         toks_b = _significant_clause_tokens(statement_b.outline_clause)
         overlap = toks_a & toks_b
         ratio = len(overlap) / max(1, min(len(toks_a), len(toks_b)))
-        if len(overlap) >= 3 and ratio >= self._min_overlap_ratio:
-            if statement_a.polarity != statement_b.polarity:
+        has_overlap = (len(overlap) >= 4 and ratio >= self._min_overlap_ratio) or (
+            len(overlap) >= 3 and ratio >= 0.75
+        )
+        if has_overlap:
+            if _effective_clause_polarity(statement_a) != _effective_clause_polarity(statement_b):
                 return PairAdjudicationDecision(
                     relation="rebuts_claim",
                     rationale="Opposing polarity on aligned subject referents and metrics.",

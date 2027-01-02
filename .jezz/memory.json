@@ -484,6 +484,27 @@
         "test_window_deadline_scaling_bibliography_skip_and_relation_retry",
         "test_concurrent_window_compilation_preserves_canonical_subgraph_digest"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-14-BACKPATCH-OUTLINE-ADJUDICATION-V060",
+      "title": "Feat — Specificity-Filtered Caveat Back-Patching, Deduplicated Outline Compression, and Symmetric Contestation Hygiene (v0.6.0)",
+      "artifact_digest": "b860b9c0921ed7d7938271e1ee44960dd782ba0c04c3e0ff6c917c781d9544d5",
+      "invariants": [
+        "INV-045 (augur.domain.crucible_metrics.is_discriminative_backpatch_feature): INV-BACKPATCH-SPEC-001: is_discriminative_backpatch_feature is deductively Z3-proved over 1 <= feature_stmt_freq <= total_statements <= 100000, and Pass 3 caveat back-patching filters out umbrella document-wide referents/tokens (>35% statement frequency above 2 occurrences) and bounds each late caveat statement to at most 2 highest-specificity headline targets.",
+        "INV-046 (augur.domain.outline.render_document_outline): INV-OUTLINE-COMPACT-002: render_document_outline omits inline actor/referent/temporal echo tags already present in the item clause, deduplicates scopes shared by >= 2 items into first-occurrence (S#) definitions plus inline [scope_ref: S#] references, omits empty bibliography leaf sections, and _format_window_llm_prompt enforces byte-proportional statement budgets.",
+        "INV-047 (augur.compiler.correlator.correlate_corpus_graphs): INV-CORRELATE-HYGIENE-003: DeterministicRuleClusterAdjudicator prevents reverse-direction statutory-undercut corroboration, contrasting-subject (Super PAC vs 501(c)(4)) false rebuttals, and privational-verb polarity inversions, while correlate_corpus_graphs enforces mutual exclusion so contested statement pairs are never merged into the same corroborated FactNode cluster."
+      ],
+      "contract_symbols": [
+        "augur.domain.crucible_metrics.is_discriminative_backpatch_feature",
+        "augur.domain.outline.render_document_outline",
+        "augur.compiler.linker.link_document_graph",
+        "augur.compiler._adjudication.DeterministicRuleClusterAdjudicator",
+        "augur.compiler.correlator.correlate_corpus_graphs",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "augur.gateway.sealer.seal_augur_workspace",
+        "test_is_discriminative_backpatch_feature_and_scope_ref_deduplication",
+        "test_umbrella_referent_backpatch_suppression_and_contestation_hygiene"
+      ]
     }
   ],
   "architectural_notes": [],

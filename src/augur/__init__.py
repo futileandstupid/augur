@@ -2,6 +2,7 @@
 
 from augur.domain import (
     MAX_AGENT_TURN_TIMEOUT_SEC,
+    MAX_BACKPATCH_STATEMENT_COUNT,
     MAX_CITATION_HOP_DEPTH,
     MAX_OUTLINE_COMPRESSION_INPUT_BYTES,
     MIN_AGENT_TURN_TIMEOUT_SEC,
@@ -83,6 +84,7 @@ from augur.domain import (
     hydrate_graph_edge,
     hydrate_graph_node,
     is_antigravity_model_spec,
+    is_discriminative_backpatch_feature,
     posture_to_rank,
     render_crucible_benchmark_markdown,
     render_document_outline,
@@ -93,6 +95,7 @@ from augur.domain import (
 
 __all__ = (
     "MAX_AGENT_TURN_TIMEOUT_SEC",
+    "MAX_BACKPATCH_STATEMENT_COUNT",
     "MAX_CITATION_HOP_DEPTH",
     "MAX_OUTLINE_COMPRESSION_INPUT_BYTES",
     "MIN_AGENT_TURN_TIMEOUT_SEC",
@@ -174,6 +177,7 @@ __all__ = (
     "hydrate_graph_edge",
     "hydrate_graph_node",
     "is_antigravity_model_spec",
+    "is_discriminative_backpatch_feature",
     "posture_to_rank",
     "render_crucible_benchmark_markdown",
     "render_document_outline",

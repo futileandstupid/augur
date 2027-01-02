@@ -1,7 +1,7 @@
 """Pass 3 intra-document coreference linker, caveat back-patcher, and bedrock persistence."""
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Final, TypedDict, Unpack
 
@@ -45,6 +45,7 @@ from augur.domain import (
     dehydrate_graph_node,
     derive_graph_edge_id,
     derive_graph_node_id,
+    is_discriminative_backpatch_feature,
 )
 from augur.kernel import BoundedBlobBytes
 
@@ -58,6 +59,7 @@ type GuardedBlockingIndex = Annotated[
 type GuardedWindowExtractor = Annotated[WindowExtractionPort, InstanceGuard(WindowExtractionPort)]
 type WindowBatchSeq = Annotated[Sequence[WindowCheckpointPayload], Field(max_length=2048)]
 
+_MAX_BACKPATCH_TARGETS_PER_CAVEAT: Final[int] = 2
 _WORD_TOK_RE: Final[re.Pattern[str]] = re.compile(r"[a-z0-9]{4,}")
 _STOPWORDS: Final[frozenset[str]] = frozenset(
     {
@@ -315,11 +317,32 @@ def _content_tokens(text: str) -> frozenset[str]:
 
 @dataclass(frozen=True)
 class _StatementBackpatchIndex:
-    """Pre-indexed statement sections, referent sets, and active scope attachments."""
+    """Pre-indexed statement sections, referent/token sets, and discriminative features."""
 
     stmt_sec: Mapping[str, SectionNode]
     stmt_refs: Mapping[str, set[str]]
+    stmt_tokens: Mapping[str, frozenset[str]]
     stmt_scopes: Mapping[str, set[str]]
+    discriminative_refs: frozenset[str]
+    discriminative_tokens: frozenset[str]
+
+
+def _select_discriminative_features(
+    feature_sets: Sequence[Iterable[str]],
+    total_statements: int,
+) -> frozenset[str]:
+    if total_statements <= 0:
+        return frozenset()
+    capped_total = min(100_000, total_statements)
+    counts: dict[str, int] = {}
+    for fset in feature_sets:
+        for feat in set(fset):
+            counts[feat] = counts.get(feat, 0) + 1
+    return frozenset(
+        feat
+        for feat, freq in counts.items()
+        if is_discriminative_backpatch_feature(min(freq, capped_total), capped_total)
+    )
 
 
 def _index_statements_for_backpatch(
@@ -330,6 +353,9 @@ def _index_statements_for_backpatch(
     sec_by_id = {s.node_id: s for s in sections}
     stmt_sec: dict[str, SectionNode] = {}
     stmt_refs: dict[str, set[str]] = {st.node_id: set() for st in statements}
+    stmt_tokens: dict[str, frozenset[str]] = {
+        st.node_id: _content_tokens(st.outline_clause) for st in statements
+    }
     stmt_scopes: dict[str, set[str]] = {st.node_id: set() for st in statements}
     for edge in edges_by_id.values():
         match edge.edge_kind:
@@ -345,7 +371,17 @@ def _index_statements_for_backpatch(
                     stmt_scopes[edge.source_id].add(edge.target_id)
             case _:
                 pass
-    return _StatementBackpatchIndex(stmt_sec=stmt_sec, stmt_refs=stmt_refs, stmt_scopes=stmt_scopes)
+    total = len(statements)
+    disc_refs = _select_discriminative_features(list(stmt_refs.values()), total)
+    disc_toks = _select_discriminative_features(list(stmt_tokens.values()), total)
+    return _StatementBackpatchIndex(
+        stmt_sec=stmt_sec,
+        stmt_refs=stmt_refs,
+        stmt_tokens=stmt_tokens,
+        stmt_scopes=stmt_scopes,
+        discriminative_refs=disc_refs,
+        discriminative_tokens=disc_toks,
+    )
 
 
 def _attach_caveat_scopes_to_headline(
@@ -377,21 +413,41 @@ def _attach_caveat_scopes_to_headline(
         attached.add(scope.node_id)
 
 
-def _headline_matches_late_caveat(
+def _score_headline_for_late_caveat(
     head_st: StatementNode,
     late_st: StatementNode,
     idx: _StatementBackpatchIndex,
     *,
     is_lim_sec: bool,
-) -> bool:
+) -> int:
     if idx.stmt_sec[head_st.node_id].ordinal >= idx.stmt_sec[late_st.node_id].ordinal:
-        return False
-    if idx.stmt_refs[late_st.node_id] & idx.stmt_refs[head_st.node_id]:
-        return True
-    if not is_lim_sec:
-        return False
-    overlap = _content_tokens(late_st.outline_clause) & _content_tokens(head_st.outline_clause)
-    return len(overlap) >= 2
+        return 0
+    shared_refs = (
+        idx.stmt_refs[late_st.node_id] & idx.stmt_refs[head_st.node_id]
+    ) & idx.discriminative_refs
+    shared_toks = (
+        idx.stmt_tokens[late_st.node_id] & idx.stmt_tokens[head_st.node_id]
+    ) & idx.discriminative_tokens
+    if not shared_refs and not (is_lim_sec and len(shared_toks) >= 2):
+        return 0
+    return (len(shared_refs) * 4) + len(shared_toks)
+
+
+def _rank_backpatch_headlines(
+    headlines: Sequence[StatementNode],
+    late_st: StatementNode,
+    idx: _StatementBackpatchIndex,
+    *,
+    is_lim_sec: bool,
+) -> list[StatementNode]:
+    scored = [
+        (score, head_st)
+        for head_st in headlines
+        if (score := _score_headline_for_late_caveat(head_st, late_st, idx, is_lim_sec=is_lim_sec))
+        > 0
+    ]
+    scored.sort(key=lambda pair: (-pair[0], idx.stmt_sec[pair[1].node_id].ordinal, pair[1].node_id))
+    return [pair[1] for pair in scored[:_MAX_BACKPATCH_TARGETS_PER_CAVEAT]]
 
 
 def _select_late_caveat_scopes(
@@ -431,15 +487,14 @@ def _backpatch_late_section_caveats(
         cand_scopes = _select_late_caveat_scopes(late_st, idx, scopes_by_id, is_lim_sec=is_lim)
         if not cand_scopes:
             continue
-        for head_st in headlines:
-            if _headline_matches_late_caveat(head_st, late_st, idx, is_lim_sec=is_lim):
-                _attach_caveat_scopes_to_headline(
-                    head_st,
-                    cand_scopes,
-                    idx.stmt_scopes,
-                    edges_by_id,
-                    doc_sha256,
-                )
+        for head_st in _rank_backpatch_headlines(headlines, late_st, idx, is_lim_sec=is_lim):
+            _attach_caveat_scopes_to_headline(
+                head_st,
+                cand_scopes,
+                idx.stmt_scopes,
+                edges_by_id,
+                doc_sha256,
+            )
 
 
 def _partition_batch_node(

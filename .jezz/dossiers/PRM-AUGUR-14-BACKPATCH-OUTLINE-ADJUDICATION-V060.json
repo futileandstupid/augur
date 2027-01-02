@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-14-BACKPATCH-OUTLINE-ADJUDICATION-V060",
+  "mandate_id": "MND-AUGUR-14-BACKPATCH-OUTLINE-ADJUDICATION-V060",
+  "head_sha": "a834816ed7055bba9c0eafa563f81eb839eced19",
+  "red_attestation_digest": "sha256:b2be4ee2c69a2b1f18a1bf119a717f5798cba12b562ef76434fd9c4591ecd344",
+  "green_test_digest": "sha256:9cd45648fe2137b46c5707c81c58b208796293239f77ec13add546bc0fb26266",
+  "artifact_digest": "sha256:b860b9c0921ed7d7938271e1ee44960dd782ba0c04c3e0ff6c917c781d9544d5",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-14-BACKPATCH-OUTLINE-ADJUDICATION-V060.json",
+  "contract_obligations_checked": 23,
+  "sealed_at_iso": "2027-01-02T03:48:25Z",
+  "receipt_seal": "sha256:5b9cc9604f07fa3faa3ecd81054d7680a0c178837eae82552e58cbbaa7711769"
+}

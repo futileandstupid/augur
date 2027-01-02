@@ -48,6 +48,7 @@ from augur.domain import (
     hydrate_document_graph,
     hydrate_graph_edge,
     hydrate_graph_node,
+    is_discriminative_backpatch_feature,
     render_crucible_benchmark_markdown,
     render_document_outline,
 )
@@ -666,3 +667,90 @@ def test_crucible_telemetry_schemas_frozen_and_markdown_rendering() -> None:
     assert "DOC-02" in md
     assert str(doc_m.outline_compression_bps) in md
     assert "vetted_consensus" in md
+
+
+@settings(max_examples=100)
+@given(
+    total_stmts=st.integers(min_value=1, max_value=100_000),
+    freq_seed=st.integers(min_value=1, max_value=100_000),
+)
+def test_is_discriminative_backpatch_feature_property(
+    total_stmts: int,
+    freq_seed: int,
+) -> None:
+    """is_discriminative_backpatch_feature matches Z3 threshold over 1 <= freq <= total."""
+    freq = min(total_stmts, freq_seed)
+    expected = freq <= 2 or (freq * 100 <= total_stmts * 35)
+    assert is_discriminative_backpatch_feature(freq, total_stmts) is expected
+
+
+def _build_shared_scope_and_echo_graph() -> CompiledDocumentGraph:
+    base = _build_valid_minimal_document_graph()
+    sec = next(n for n in base.nodes if isinstance(n, SectionNode) and n.depth == 1)
+    root = next(n for n in base.nodes if isinstance(n, SectionNode) and n.depth == 0)
+    scp = next(n for n in base.nodes if isinstance(n, ScopeNode))
+    stm2_id = derive_graph_node_id(
+        kind="statement",
+        subtype="empirical_assertion",
+        canonical_key="stm2-shared-scope",
+        doc_sha256=_DOC_A_SHA,
+    )
+    bib_id = derive_graph_node_id(
+        kind="section",
+        subtype="bibliography",
+        canonical_key="empty-bib",
+        doc_sha256=_DOC_A_SHA,
+    )
+    stm2 = StatementNode(
+        node_id=stm2_id,
+        doc_sha256=_DOC_A_SHA,
+        subtype="empirical_assertion",
+        outline_clause="General Motors LT6 5.5L V8 sustains 8600 rpm in 2023",
+        provenance_spans=(_span(140, 179),),
+    )
+    bib_sec = SectionNode(
+        node_id=bib_id,
+        doc_sha256=_DOC_A_SHA,
+        subtype="bibliography",
+        heading="References",
+        depth=1,
+        ordinal=2,
+        artifact_class=ArtifactSourceClass.VENDOR_CLAIM,
+        provenance_spans=(_span(181, 199),),
+    )
+    extra_edges = tuple(
+        GraphEdge(
+            edge_id=derive_graph_edge_id(
+                source_id=s_id,
+                target_id=t_id,
+                edge_kind=e_kind,
+                doc_sha256=_DOC_A_SHA,
+            ),
+            source_id=s_id,
+            target_id=t_id,
+            edge_kind=e_kind,
+            doc_sha256=_DOC_A_SHA,
+        )
+        for s_id, t_id, e_kind in (
+            (root.node_id, bib_id, EdgeKind.CONTAINS_SECTION),
+            (sec.node_id, stm2_id, EdgeKind.CONTAINS_ITEM),
+            (stm2_id, scp.node_id, EdgeKind.SCOPED_BY),
+        )
+    )
+    return CompiledDocumentGraph(
+        graph_namespace="augur_test",
+        doc_sha256=_DOC_A_SHA,
+        nodes=(*base.nodes, stm2, bib_sec),
+        edges=(*base.edges, *extra_edges),
+    )
+
+
+def test_is_discriminative_backpatch_feature_and_scope_ref_deduplication() -> None:
+    """render_document_outline omits echoed entities, deduplicates (S1) scopes, and skips bib."""
+    graph = _build_shared_scope_and_echo_graph()
+    rendered = render_document_outline(graph)
+    assert "LT6 5.5L V8 (670 hp)" not in rendered
+    assert rendered.count("if oil temperature >= 68 degrees Celsius") == 1
+    assert "(S1)" in rendered
+    assert "[scope_ref: S1]" in rendered
+    assert "[section:bibliography]" not in rendered
