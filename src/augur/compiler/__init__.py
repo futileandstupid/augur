@@ -12,6 +12,7 @@ from augur.compiler._adjudication import (
     fuse_cross_document_entities,
 )
 from augur.compiler._extractors import (
+    BoundedWindowMaxRetries,
     CompilerWindowInput,
     DeterministicRuleWindowExtractor,
     DraftActorSpec,
@@ -25,6 +26,13 @@ from augur.compiler._extractors import (
     WindowExtractionDraft,
     WindowExtractionPort,
     verify_draft_anchors_and_quotes,
+)
+from augur.compiler.benchmark import (
+    CrucibleBenchmarkConfig,
+    CrucibleBenchmarkPorts,
+    RetryTelemetryExtractorPort,
+    resolve_builtin_crucible_corpus_dir,
+    run_crucible_benchmark,
 )
 from augur.compiler.correlator import (
     BoundedBlockingTopK,
@@ -63,6 +71,11 @@ from augur.compiler.window_compiler import (
     WindowCheckpointPayload,
     compile_document_windows,
 )
+from augur.domain import (
+    CrucibleBenchmarkReport,
+    CrucibleDocumentMetrics,
+    render_crucible_benchmark_markdown,
+)
 
 __all__ = (
     "COMPILER_CHECKPOINT_NAMESPACE",
@@ -70,11 +83,16 @@ __all__ = (
     "AdjudicationRelationLiteral",
     "BibliographyWorkEntry",
     "BoundedBlockingTopK",
+    "BoundedWindowMaxRetries",
     "CitationEdgePairSeq",
     "ClusterAdjudicatorPort",
     "CompilerWindowInput",
     "CorpusCorrelationReport",
     "CorpusCorrelatorConfig",
+    "CrucibleBenchmarkConfig",
+    "CrucibleBenchmarkPorts",
+    "CrucibleBenchmarkReport",
+    "CrucibleDocumentMetrics",
     "DefinedTermEntry",
     "DeterministicRuleClusterAdjudicator",
     "DeterministicRuleWindowExtractor",
@@ -99,6 +117,7 @@ __all__ = (
     "PairAdjudicationDecision",
     "PydanticAiClusterAdjudicator",
     "PydanticAiWindowExtractor",
+    "RetryTelemetryExtractorPort",
     "ScopeBatchSeq",
     "SectionProseSpan",
     "StatementBatchSeq",
@@ -114,6 +133,9 @@ __all__ = (
     "fuse_cross_document_entities",
     "link_document_graph",
     "promote_cluster_to_fact",
+    "render_crucible_benchmark_markdown",
+    "resolve_builtin_crucible_corpus_dir",
+    "run_crucible_benchmark",
     "segment_document_spine",
     "verify_draft_anchors_and_quotes",
 )

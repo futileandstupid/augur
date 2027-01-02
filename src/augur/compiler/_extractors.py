@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Annotated, Final, Literal, Protocol, runtime_checkable
 
 from alloy.domain import UuidV5Str
@@ -384,6 +385,31 @@ class WindowExtractionPort(Protocol):
         ...
 
 
+type BoundedWindowMaxRetries = Annotated[int, Field(ge=0, le=3)]
+
+
+@dataclass
+class _WindowRetryTracker:
+    """Per-window mutable retry delta and last validation error collector."""
+
+    prev_retry: int = 0
+    delta_retries: int = 0
+    last_error: ValueError | None = None
+
+
+def _collect_keyed_draft_anchors(
+    draft: WindowExtractionDraft,
+) -> list[tuple[str, str, str]]:
+    return [
+        *(("actor", a.key, a.verbatim_anchor) for a in draft.actors),
+        *(("referent", r.key, r.verbatim_anchor) for r in draft.referents),
+        *(("temporal", t.key, t.verbatim_anchor) for t in draft.temporals),
+        *(("scope", sc.key, sc.verbatim_anchor) for sc in draft.scopes),
+        *(("event", ev.key, ev.verbatim_anchor) for ev in draft.events),
+        *(("statement", st.key, st.verbatim_anchor) for st in draft.statements),
+    ]
+
+
 @jezz_callable
 def verify_draft_anchors_and_quotes(
     draft: WindowExtractionDraft,
@@ -391,23 +417,23 @@ def verify_draft_anchors_and_quotes(
 ) -> None:
     """Verify every verbatim_anchor and verbatim_quote resolves inside ``window_bytes``."""
     canon_win = canonicalize_quote_text(window_bytes.decode("utf-8"))
-    all_anchors = [
-        *(a.verbatim_anchor for a in draft.actors),
-        *(r.verbatim_anchor for r in draft.referents),
-        *(t.verbatim_anchor for t in draft.temporals),
-        *(sc.verbatim_anchor for sc in draft.scopes),
-        *(ev.verbatim_anchor for ev in draft.events),
-        *(st.verbatim_anchor for st in draft.statements),
-    ]
-    for anchor in all_anchors:
-        _ = resolve_anchor_utf8_span(window_bytes, anchor)
+    for kind_label, item_key, anchor in _collect_keyed_draft_anchors(draft):
+        try:
+            _ = resolve_anchor_utf8_span(window_bytes, anchor)
+        except ValueError as exc:
+            msg = (
+                f"Draft {kind_label} '{item_key}' verbatim_anchor "
+                f"'{anchor[:80]}' failed window verification: {exc}"
+            )
+            raise ValueError(msg) from exc
     for stmt in draft.statements:
         if stmt.verbatim_quote is not None:
             canon_q = canonicalize_quote_text(stmt.verbatim_quote)
             if not canon_q or canon_q not in canon_win:
                 msg = (
-                    f"Statement '{stmt.key}' verbatim_quote '{stmt.verbatim_quote[:80]}' "
-                    "does not occur verbatim in window bytes (INV-GRAPH-002)."
+                    f"Draft statement '{stmt.key}' verbatim_quote "
+                    f"'{stmt.verbatim_quote[:80]}' does not occur verbatim in window bytes "
+                    "(INV-GRAPH-002)."
                 )
                 raise ValueError(msg)
 
@@ -873,8 +899,30 @@ def _format_window_llm_prompt(window: CompilerWindowInput) -> str:
     )
 
 
+def _validate_window_attempt(
+    output: WindowExtractionDraft,
+    win_bytes: bytes,
+    retry_idx: int,
+    max_retries: int,
+    tracker: _WindowRetryTracker,
+) -> WindowExtractionDraft:
+    if retry_idx > tracker.prev_retry:
+        tracker.delta_retries += retry_idx - tracker.prev_retry
+        tracker.prev_retry = retry_idx
+    try:
+        verify_draft_anchors_and_quotes(output, win_bytes)
+    except ValueError as exc:
+        tracker.last_error = exc
+        if retry_idx < max_retries:
+            tracker.delta_retries += 1
+            tracker.prev_retry = retry_idx + 1
+            raise ModelRetry(str(exc)) from exc
+        raise
+    return output
+
+
 class PydanticAiWindowExtractor:
-    """Live PydanticAI structured Pass 2 window extractor with 1 bounded ModelRetry."""
+    """Live PydanticAI structured Pass 2 window extractor with bounded ModelRetry telemetry."""
 
     @jezz_callable
     def __init__(
@@ -883,24 +931,38 @@ class PydanticAiWindowExtractor:
         *,
         runtime_model: GuardedProviderModel | None = None,
         agent_timeout_sec: BoundedAgentTurnTimeoutSec = 120,
+        max_retries: BoundedWindowMaxRetries = 2,
     ) -> None:
         self._timeout_sec: int = clamp_agent_turn_timeout_sec(agent_timeout_sec)
+        self._max_retries: int = int(max_retries)
+        self._retry_count: int = 0
         self._model: GuardedProviderModel = resolve_runtime_research_model(
             model_spec,
             injected_model=runtime_model,
             timeout_sec=self._timeout_sec,
         )
 
+    @property
+    def max_retries(self) -> BoundedWindowMaxRetries:
+        """Configured maximum ModelRetry attempts per Pass 2 window in ``0..3``."""
+        return self._max_retries
+
+    @property
+    def retry_count(self) -> NonNegativeInt:
+        """Monotonic cumulative count of ModelRetry recoveries issued across windows."""
+        return self._retry_count
+
     @jezz_callable
     async def extract_window(self, window: CompilerWindowInput) -> WindowExtractionDraft:
         """Run structured PydanticAI extraction and validate verbatim anchors and quotes."""
         win_bytes = window.window_text.encode("utf-8")
-        last_errors: list[ValueError] = []
+        tracker = _WindowRetryTracker()
+        max_r = self._max_retries
         agent: Agent[None, WindowExtractionDraft] = Agent(
             self._model,
             output_type=WindowExtractionDraft,
             instructions=_WINDOW_EXTRACTOR_INSTRUCTIONS,
-            retries=1,
+            retries=max_r,
         )
 
         @agent.output_validator
@@ -908,22 +970,17 @@ class PydanticAiWindowExtractor:
             ctx: RunContext[None],
             output: WindowExtractionDraft,
         ) -> WindowExtractionDraft:
-            try:
-                verify_draft_anchors_and_quotes(output, win_bytes)
-            except ValueError as exc:
-                last_errors.append(exc)
-                if ctx.retry < 1:
-                    raise ModelRetry(str(exc)) from exc
-                raise
-            return output
+            return _validate_window_attempt(output, win_bytes, ctx.retry, max_r, tracker)
 
         prompt = _format_window_llm_prompt(window)
         try:
             async with asyncio.timeout(float(self._timeout_sec)):
                 result = await agent.run(prompt)
         except UnexpectedModelBehavior as exc:
-            if last_errors:
-                raise last_errors[-1] from exc
+            if tracker.last_error is not None:
+                raise tracker.last_error from exc
             msg = f"PydanticAiWindowExtractor anchor/quote validation failed: {exc}"
             raise ValueError(msg) from exc
+        finally:
+            self._retry_count += tracker.delta_retries
         return result.output

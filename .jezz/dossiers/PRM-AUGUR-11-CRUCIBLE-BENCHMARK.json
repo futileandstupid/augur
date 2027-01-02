@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-11-CRUCIBLE-BENCHMARK",
+  "mandate_id": "MND-AUGUR-11-CRUCIBLE-BENCHMARK",
+  "head_sha": "9d071f38aef8650507ebd80721780e65f92a4007",
+  "red_attestation_digest": "sha256:f935bbc30477f36b572ad34c7a8a9cb51d05f09a91d0e0a3ef43a3eb37e406ea",
+  "green_test_digest": "sha256:640e6a0edd2b05cb32d9251a2af2f892079c74e6c93719b8c714a71f085c4db7",
+  "artifact_digest": "sha256:73380e92866d1463a30f728a9224df9077681f014d957beaf1a72d02760169cf",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-11-CRUCIBLE-BENCHMARK.json",
+  "contract_obligations_checked": 37,
+  "sealed_at_iso": "2027-01-02T02:14:52Z",
+  "receipt_seal": "sha256:bff39685205545a3f19f9c40674393340c4753bb88e68a3736dcb79c98c24389"
+}

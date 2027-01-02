@@ -211,7 +211,7 @@ def _build_consolidated_mandate(
     )
     invariants = tuple(inv for mandate in charter.mandate_queue for inv in mandate.invariants)
     return EngineeringMandate(
-        mandate_id="MND-AUGUR-V040",
+        mandate_id="MND-AUGUR-V050",
         title=charter.title,
         objective=charter.vision,
         invariants=invariants,
@@ -316,7 +316,7 @@ def seal_augur_workspace(
         msg = f"No governed source units discovered under '{resolved_root}'."
         raise ValueError(msg)
 
-    permit = CodePermit.full_book("PERMIT-AUGUR-V040")
+    permit = CodePermit.full_book("PERMIT-AUGUR-V050")
     final_rep, bp, cert = _verify_and_issue_occupancy(resolved_root, units, permit, gate_runner)
     dossier = EngineeringDossier(
         mandate=_build_consolidated_mandate(charter, units),

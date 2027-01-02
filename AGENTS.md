@@ -12,4 +12,4 @@
 - `augur/connectors` — Capacities REST API 2.0 Dual-Plane Connector (`alloy` `CoreEvent` ingest + Monty/MCP interactive callables).
 - `augur/kernel` — General Research Agent orchestrator (`SearchProviderPort`, `bedrock` snapshot archiving, cross-family claim-falsification lens, `antigravity:*` / vault model resolver).
 - `augur/compiler` — 3-Pass checkpointed document graph compiler (`spine`, `window_compiler`, `linker`) and cross-document `$G_\Sigma$` corpus correlator (`correlator`).
-- `augur/gateway` — `augur` CLI (`research`, `ingest`, `publish [--apply]`, `compile-doc`, `outline`, `correlate`, `mcp`, `seal`) and stdio MCP server (compatible with Antigravity and Proton Lumo Desktop).
+- `augur/gateway` — `augur` CLI (`research`, `ingest`, `publish [--apply]`, `compile-doc`, `outline`, `correlate`, `benchmark-crucible`, `mcp`, `seal`) and stdio MCP server (compatible with Antigravity and Proton Lumo Desktop).
