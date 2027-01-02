@@ -76,8 +76,8 @@
       "wall_rating": "compartment_wall",
       "module_count": 6,
       "max_modules": 35,
-      "public_symbol_count": 19,
-      "breaker_count": 16,
+      "public_symbol_count": 20,
+      "breaker_count": 17,
       "topological_rank": 2,
       "redline_status": "existing"
     },
@@ -2946,6 +2946,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/kernel::in:normalize_antigravity_cli_model_name",
+      "room_id": "augur/kernel",
+      "symbol_name": "normalize_antigravity_cli_model_name",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/kernel::in:resolve_anchor_utf8_span",
       "room_id": "augur/kernel",
       "symbol_name": "resolve_anchor_utf8_span",
@@ -4130,6 +4138,12 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/kernel::cb:normalize_antigravity_cli_model_name",
+      "room_id": "augur/kernel",
+      "symbol_name": "normalize_antigravity_cli_model_name",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/kernel::cb:resolve_anchor_utf8_span",
       "room_id": "augur/kernel",
       "symbol_name": "resolve_anchor_utf8_span",
@@ -4525,6 +4539,13 @@
       "redline_status": "existing"
     },
     {
+      "riser_id": "augur/kernel=>riser:external_package:icontract",
+      "room_id": "augur/kernel",
+      "kind": "external_package",
+      "target_name": "icontract",
+      "redline_status": "existing"
+    },
+    {
       "riser_id": "augur/kernel=>riser:external_package:jezz",
       "room_id": "augur/kernel",
       "kind": "external_package",
@@ -4604,5 +4625,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:64eb2bad0aaaf30624862aecbefcf40102cdb8544a3826f0654aac872df8b0fd"
+  "netlist_digest": "sha256:65687de2eedb6df80f0f01b2546eff8072bf2483d181884ee3de489fb797ffa6"
 }

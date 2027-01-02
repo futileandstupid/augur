@@ -70,6 +70,17 @@ _SLUG_FAMILY_PREFIXES: Final[tuple[tuple[str, str], ...]] = (
     ("titan-", "amazon"),
 )
 
+_AGY_GOOGLE_TIER_PREFIXES: Final[tuple[str, ...]] = (
+    "helium",
+    "neon",
+    "carbon",
+    "hydrogen",
+    "argon",
+    "flash",
+    "orchestrator-neon",
+    "orchestrator-carbon",
+)
+
 
 def _validate_model_spec(model_spec: str) -> tuple[str, str]:
     has_ctrl = any(ord(ch) <= 32 or ord(ch) == 127 for ch in model_spec)
@@ -91,6 +102,14 @@ def _validate_model_spec(model_spec: str) -> tuple[str, str]:
         msg = f"Malformed '<provider>:<model>' identifier '{model_spec}'."
         raise ValueError(msg)
     return prefix, slug
+
+
+def _is_antigravity_google_tier_slug(prefix: str, slug: str) -> bool:
+    if prefix != "antigravity":
+        return False
+    if slug in {"pro", "orchestrator"}:
+        return True
+    return any(slug.startswith(tier_prefix) for tier_prefix in _AGY_GOOGLE_TIER_PREFIXES)
 
 
 def _infer_family_from_slug(slug: str) -> str | None:
@@ -120,6 +139,8 @@ def classify_model_family(model_spec: IdentifierStr) -> IdentifierStr:
     prefix, slug = _validate_model_spec(model_spec)
     if model_spec == "test":
         return "test"
+    if _is_antigravity_google_tier_slug(prefix, slug):
+        return "google"
     inferred = _infer_family_from_slug(slug)
     if inferred is not None:
         return inferred

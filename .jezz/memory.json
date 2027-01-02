@@ -446,6 +446,23 @@
         "test_mcp_compile_and_correlate_llm_parity_and_family_rejection",
         "test_cli_benchmark_crucible_json_and_markdown_modes"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-12-AGY-CLI-MODEL-ALIASES",
+      "title": "Fix — Map Space-Free antigravity:* Slugs Onto Live agy CLI Display Models (v0.5.1)",
+      "artifact_digest": "90bb019773010fb6dfb2ea2d8e7fff069d84380fa12a6e1baafd1145b074fe31",
+      "invariants": [
+        "INV-042 (augur.kernel.providers.normalize_antigravity_cli_model_name): INV-AGY-ALIAS-001: classify_model_family classifies Antigravity Gemini tier slugs (helium, neon, carbon, hydrogen, argon, flash, pro, orchestrator) to google, and resolve_runtime_research_model translates space-free antigravity:* slugs onto live agy CLI display model names while passing custom BYOK model slugs through unchanged."
+      ],
+      "contract_symbols": [
+        "augur.domain.routing.classify_model_family",
+        "augur.kernel.providers.normalize_antigravity_cli_model_name",
+        "augur.kernel.providers.resolve_runtime_research_model",
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "test_classify_model_family_across_loopback_and_direct_providers",
+        "test_antigravity_cli_display_model_alias_translation"
+      ]
     }
   ],
   "architectural_notes": [],
