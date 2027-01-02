@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-13-WINDOW-CONCURRENCY-RETRY-BUDGET",
+  "mandate_id": "MND-AUGUR-13-WINDOW-CONCURRENCY-RETRY-BUDGET",
+  "head_sha": "76ad8b8b64a1f7a3197fba5effd0b17884ca00a7",
+  "red_attestation_digest": "sha256:4cbe4b3b1bf53edd8e0cd370541ccdfaf449d2c5ac25a0106337984d51a7f147",
+  "green_test_digest": "sha256:c2b3a7840f38ff8f90c1a6ec49c5deb36a5d6da9ae400c4063137a3dce01c6b3",
+  "artifact_digest": "sha256:5788bda15f36154ddf999b5e866a47005f7853e419802a0e5bd3bbbbefe4ec5c",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-13-WINDOW-CONCURRENCY-RETRY-BUDGET.json",
+  "contract_obligations_checked": 29,
+  "sealed_at_iso": "2027-01-02T03:12:07Z",
+  "receipt_seal": "sha256:29dc5bbd7ab08900098b889f837e45689da20d7e18b93c47e16ec5cc8524b542"
+}

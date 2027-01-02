@@ -44,6 +44,7 @@ from augur.compiler.linker import (
 )
 from augur.compiler.window_compiler import (
     COMPILER_CHECKPOINT_NAMESPACE,
+    BoundedWindowConcurrency,
     GuardedStateStore,
     GuardedWindowExtractor,
 )
@@ -93,8 +94,9 @@ class CrucibleBenchmarkConfig(BaseModel):
     adjudicator_model: IdentifierStr = "anthropic:claude-sonnet-4-6"
     use_llm_adjudicator: bool = False
     top_k_candidates: BoundedBlockingTopK = 10
-    agent_timeout_sec: BoundedAgentTurnTimeoutSec = 120
+    agent_timeout_sec: BoundedAgentTurnTimeoutSec = 180
     max_window_retries: BoundedWindowMaxRetries = 2
+    max_concurrency: BoundedWindowConcurrency = 4
 
 
 @with_config(_BENCHMARK_OPTIONS_CFG)
@@ -294,6 +296,7 @@ async def run_crucible_benchmark(
             corpus_graph=corpus_graph,
             blocking_index=blocking,
             extractor=extractor,
+            max_concurrency=config.max_concurrency,
             title_hint=doc_cp.resolved_path.name[:200],
         )
         retry_delta = _read_extractor_retries(extractor) - retries_before

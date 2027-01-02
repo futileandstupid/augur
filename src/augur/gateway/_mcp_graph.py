@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from augur.compiler import (
     BoundedBlockingTopK,
+    BoundedWindowConcurrency,
     ClusterAdjudicatorPort,
     CorpusCorrelationReport,
     CorpusCorrelatorConfig,
@@ -87,6 +88,7 @@ class McpCompileDocumentRequest(BaseModel):
     artifact_class: ShortText | None = None
     title_hint: ShortText = "Document Root"
     compiler_model: IdentifierStr | None = None
+    max_concurrency: BoundedWindowConcurrency = 4
     agent_timeout_sec: BoundedAgentTurnTimeoutSec = 120
 
 
@@ -267,6 +269,7 @@ async def _execute_mcp_compile_doc(
         corpus_graph=ports.corpus_graph,
         blocking_index=blocking,
         extractor=extractor,
+        max_concurrency=req.max_concurrency,
         artifact_class=art_cls,
         title_hint=eff_title,
     )

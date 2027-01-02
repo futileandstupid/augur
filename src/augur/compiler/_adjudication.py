@@ -333,6 +333,16 @@ class PydanticAiClusterAdjudicator:
     ) -> PairAdjudicationDecision:
         """Execute bounded LLM adjudication turn on a candidate cross-document pair."""
         prompt = _format_pair_adjudication_prompt(statement_a, statement_b)
-        async with asyncio.timeout(float(self._timeout_sec)):
-            res = await self._agent.run(prompt)
+        deadline_sec = float(self._timeout_sec)
+        try:
+            async with asyncio.timeout(deadline_sec):
+                res = await self._agent.run(prompt)
+        except TimeoutError as exc:
+            detail = str(exc).strip()
+            suffix = f": {detail}" if detail else ""
+            msg = (
+                f"PydanticAiClusterAdjudicator timed out after {deadline_sec:.1f}s "
+                f"adjudicating ({statement_a.node_id} -> {statement_b.node_id}){suffix}"
+            )
+            raise TimeoutError(msg) from exc
         return res.output

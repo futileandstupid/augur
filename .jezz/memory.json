@@ -463,6 +463,27 @@
         "test_classify_model_family_across_loopback_and_direct_providers",
         "test_antigravity_cli_display_model_alias_translation"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-13-WINDOW-CONCURRENCY-RETRY-BUDGET",
+      "title": "Fix — Multi-Retry Window Timeout Budget, Bounded Pass 2 Concurrency, and Draft Graph Pre-Validation (v0.5.2)",
+      "artifact_digest": "5788bda15f36154ddf999b5e866a47005f7853e419802a0e5bd3bbbbefe4ec5c",
+      "invariants": [
+        "INV-043 (augur.compiler._extractors.compute_window_extraction_deadline_sec): INV-COMPILER-DEADLINE-001: compute_window_extraction_deadline_sec scales single-turn agent_timeout_sec by (1 + max_retries) in [5, 1200], PydanticAiWindowExtractor short-circuits bibliography sections without LLM turns and enriches TimeoutError with section/window/retry diagnostics, and verify_draft_anchors_and_quotes pre-validates unique draft keys, temporal ISO bounds, and relation endpoint kinds so violations trigger ModelRetry.",
+        "INV-044 (augur.compiler.window_compiler.compile_document_windows): INV-COMPILER-CONCURRENCY-002: compile_document_windows enforces bounded async semaphore concurrency in [1, 16], checkpoints completed windows on the event loop while deduplicating draft entity tokens, and yields byte-identical canonical StoredDocumentSubgraph digests across sequential (1) and concurrent (>1) execution."
+      ],
+      "contract_symbols": [
+        "augur.compiler._extractors.compute_window_extraction_deadline_sec",
+        "augur.compiler._extractors.verify_draft_anchors_and_quotes",
+        "augur.compiler._extractors.PydanticAiWindowExtractor",
+        "augur.compiler.window_compiler.compile_document_windows",
+        "augur.compiler.benchmark.run_crucible_benchmark",
+        "augur.gateway._cli_graph.handle_benchmark_crucible_cli",
+        "augur.gateway._mcp_graph.register_graph_mcp_tools",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "test_window_deadline_scaling_bibliography_skip_and_relation_retry",
+        "test_concurrent_window_compilation_preserves_canonical_subgraph_digest"
+      ]
     }
   ],
   "architectural_notes": [],

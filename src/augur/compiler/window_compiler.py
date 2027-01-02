@@ -1,7 +1,8 @@
 """Pass 2 <= 6,000-byte leaf window partitioner, anchor resolver, and CAS checkpointer."""
 
+import asyncio
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Final
 
@@ -48,6 +49,7 @@ _WINDOW_LOOKBACK_BYTES: Final[int] = 800
 
 type GuardedStateStore = Annotated[OperationalStatePort, InstanceGuard(OperationalStatePort)]
 type GuardedWindowExtractor = Annotated[WindowExtractionPort, InstanceGuard(WindowExtractionPort)]
+type BoundedWindowConcurrency = Annotated[int, Field(ge=1, le=16)]
 
 
 class WindowCheckpointPayload(BaseModel):
@@ -70,6 +72,10 @@ class WindowCheckpointPayload(BaseModel):
         WIRE_TUPLE_VALIDATOR,
         Field(max_length=2048),
     ] = ()
+
+
+def _clean_unique_tokens(raw_tokens: Sequence[str]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(tok.strip() for tok in raw_tokens if tok.strip()))
 
 
 def _choose_utf8_window_end(raw_bytes: bytes, start_b: int, limit_end: int) -> int:
@@ -213,8 +219,8 @@ def _materialize_supporting_vertices(
                 doc_sha256=doc_sha,
                 subtype=act.subtype,
                 canonical_name=act.canonical_name,
-                aliases=act.aliases,
-                external_ids=act.external_ids,
+                aliases=_clean_unique_tokens(act.aliases),
+                external_ids=_clean_unique_tokens(act.external_ids),
                 authorial_role=act.authorial_role,
                 provenance_spans=(sp,),
             )
@@ -234,8 +240,8 @@ def _materialize_supporting_vertices(
                 doc_sha256=doc_sha,
                 subtype=ref.subtype,
                 canonical_name=ref.canonical_name,
-                aliases=ref.aliases,
-                identifiers=ref.identifiers,
+                aliases=_clean_unique_tokens(ref.aliases),
+                identifiers=_clean_unique_tokens(ref.identifiers),
                 quantity_value=ref.quantity_value,
                 quantity_unit=ref.quantity_unit,
                 provenance_spans=(sp,),
@@ -303,19 +309,19 @@ def _wire_statement_edges(
     edges_out.append(
         _make_doc_edge(ctx.window.section_id, stmt_id, EdgeKind.CONTAINS_ITEM, doc_sha)
     )
-    for ak in spec.actor_keys:
+    for ak in _clean_unique_tokens(spec.actor_keys):
         if (aid := ctx.key_to_id.get(ak)) is not None:
             edges_out.append(_make_doc_edge(stmt_id, aid, EdgeKind.ASSERTED_BY, doc_sha))
-    for rk in spec.referent_keys:
+    for rk in _clean_unique_tokens(spec.referent_keys):
         if (rid := ctx.key_to_id.get(rk)) is not None:
             edges_out.append(_make_doc_edge(stmt_id, rid, EdgeKind.ABOUT_REFERENT, doc_sha))
-    for tk in spec.temporal_keys:
+    for tk in _clean_unique_tokens(spec.temporal_keys):
         if (tid := ctx.key_to_id.get(tk)) is not None:
             edges_out.append(_make_doc_edge(stmt_id, tid, EdgeKind.AT_TIME, doc_sha))
-    for sk in spec.scope_keys:
+    for sk in _clean_unique_tokens(spec.scope_keys):
         if (sid := ctx.key_to_id.get(sk)) is not None:
             edges_out.append(_make_doc_edge(stmt_id, sid, EdgeKind.SCOPED_BY, doc_sha))
-    for bk in spec.cited_bib_keys:
+    for bk in _clean_unique_tokens(spec.cited_bib_keys):
         bib = ctx.bib_by_key.get(bk)
         if bib is not None:
             nodes_out.append(bib.referent_node)
@@ -338,16 +344,16 @@ def _wire_event_edges(
 ) -> None:
     doc_sha = window.doc_sha256
     edges_out.append(_make_doc_edge(window.section_id, evt_id, EdgeKind.CONTAINS_ITEM, doc_sha))
-    for ak in spec.actor_keys:
+    for ak in _clean_unique_tokens(spec.actor_keys):
         if (aid := key_to_id.get(ak)) is not None:
             edges_out.append(_make_doc_edge(evt_id, aid, EdgeKind.PARTICIPANT, doc_sha))
-    for rk in spec.referent_keys:
+    for rk in _clean_unique_tokens(spec.referent_keys):
         if (rid := key_to_id.get(rk)) is not None:
             edges_out.append(_make_doc_edge(evt_id, rid, EdgeKind.ABOUT_REFERENT, doc_sha))
-    for tk in spec.temporal_keys:
+    for tk in _clean_unique_tokens(spec.temporal_keys):
         if (tid := key_to_id.get(tk)) is not None:
             edges_out.append(_make_doc_edge(evt_id, tid, EdgeKind.AT_TIME, doc_sha))
-    for sk in spec.scope_keys:
+    for sk in _clean_unique_tokens(spec.scope_keys):
         if (sid := key_to_id.get(sk)) is not None:
             edges_out.append(_make_doc_edge(evt_id, sid, EdgeKind.SCOPED_BY, doc_sha))
 
@@ -439,6 +445,61 @@ def _checkpoint_state_key(window: CompilerWindowInput) -> str:
     return f"{window.doc_sha256}:{window.section_id}:{window.window_index}"
 
 
+def _persist_window_checkpoint(
+    payload: WindowCheckpointPayload,
+    s_key: str,
+    state_store: OperationalStatePort,
+) -> None:
+    jcs_bytes = encode_jcs_arbitrary(payload.model_dump(mode="json")).encode("utf-8")
+    now_ms = max(0, int(time.time() * 1000))
+    _ = state_store.put_state_cas(
+        COMPILER_CHECKPOINT_NAMESPACE,
+        s_key,
+        jcs_bytes,
+        expected_version=0,
+        updated_at_epoch_ms=now_ms,
+    )
+
+
+@dataclass(frozen=True)
+class _ConcurrentWindowCtx:
+    """Shared read-only compilation context for bounded concurrent window workers."""
+
+    stored_blob: bytes
+    bib_by_key: Mapping[str, BibliographyWorkEntry]
+    state_store: OperationalStatePort
+    extractor: WindowExtractionPort
+    semaphore: asyncio.Semaphore
+
+
+async def _compile_windows_concurrent(
+    windows: Sequence[CompilerWindowInput],
+    ctx: _ConcurrentWindowCtx,
+) -> tuple[WindowCheckpointPayload, ...]:
+    results: list[WindowCheckpointPayload | None] = [None] * len(windows)
+    pending: list[tuple[int, CompilerWindowInput, str]] = []
+    budget = LoopBudget(max_steps=len(windows) + 4)
+    for pos, window in enumerate(windows):
+        budget.tick()
+        s_key = _checkpoint_state_key(window)
+        existing = ctx.state_store.get_state(COMPILER_CHECKPOINT_NAMESPACE, s_key)
+        if existing is not None:
+            results[pos] = WindowCheckpointPayload.model_validate_json(existing.payload_bytes)
+        else:
+            pending.append((pos, window, s_key))
+
+    async def _run_single(pos: int, win: CompilerWindowInput, key: str) -> None:
+        async with ctx.semaphore:
+            draft = await ctx.extractor.extract_window(win)
+        payload = _materialize_window_checkpoint(draft, win, ctx.stored_blob, ctx.bib_by_key)
+        _persist_window_checkpoint(payload, key, ctx.state_store)
+        results[pos] = payload
+
+    if pending:
+        await asyncio.gather(*(_run_single(pos, win, key) for pos, win, key in pending))
+    return tuple(item for item in results if item is not None)
+
+
 @jezz_callable
 async def compile_document_windows(
     spine: DocumentSpine,
@@ -446,6 +507,7 @@ async def compile_document_windows(
     *,
     state_store: GuardedStateStore,
     extractor: GuardedWindowExtractor | None = None,
+    max_concurrency: BoundedWindowConcurrency = 1,
 ) -> tuple[WindowCheckpointPayload, ...]:
     """Execute Pass 2 <= 6,000-byte leaf window compilation with OperationalStatePort resume."""
     active_extractor: WindowExtractionPort = (
@@ -453,6 +515,16 @@ async def compile_document_windows(
     )
     windows = _partition_spine_into_windows(spine, stored_blob)
     bib_by_key = {b.cite_key: b for b in spine.symbol_table.bibliography_entries}
+    if max_concurrency > 1:
+        conc_ctx = _ConcurrentWindowCtx(
+            stored_blob=stored_blob,
+            bib_by_key=bib_by_key,
+            state_store=state_store,
+            extractor=active_extractor,
+            semaphore=asyncio.Semaphore(int(max_concurrency)),
+        )
+        return await _compile_windows_concurrent(windows, conc_ctx)
+
     batches: list[WindowCheckpointPayload] = []
     budget = LoopBudget(max_steps=len(windows) + 4)
     idx = 0
@@ -467,14 +539,6 @@ async def compile_document_windows(
             continue
         draft = await active_extractor.extract_window(window)
         payload = _materialize_window_checkpoint(draft, window, stored_blob, bib_by_key)
-        jcs_bytes = encode_jcs_arbitrary(payload.model_dump(mode="json")).encode("utf-8")
-        now_ms = max(0, int(time.time() * 1000))
-        _ = state_store.put_state_cas(
-            COMPILER_CHECKPOINT_NAMESPACE,
-            s_key,
-            jcs_bytes,
-            expected_version=0,
-            updated_at_epoch_ms=now_ms,
-        )
+        _persist_window_checkpoint(payload, s_key, state_store)
         batches.append(payload)
     return tuple(batches)

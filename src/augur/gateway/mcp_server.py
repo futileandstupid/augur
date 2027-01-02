@@ -73,7 +73,7 @@ type GuardedClusterAdjudicator = Annotated[
     InstanceGuard(ClusterAdjudicatorPort),
 ]
 
-_SERVER_VERSION: Final[str] = "0.5.1"
+_SERVER_VERSION: Final[str] = "0.5.2"
 _MCP_TOOL_BOUNDARY_ERRORS: Final[tuple[type[BaseException], ...]] = (
     CasConflictError,
     ValidationError,

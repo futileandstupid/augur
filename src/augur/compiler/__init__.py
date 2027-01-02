@@ -12,6 +12,7 @@ from augur.compiler._adjudication import (
     fuse_cross_document_entities,
 )
 from augur.compiler._extractors import (
+    BoundedWindowDeadlineSec,
     BoundedWindowMaxRetries,
     CompilerWindowInput,
     DeterministicRuleWindowExtractor,
@@ -25,6 +26,7 @@ from augur.compiler._extractors import (
     PydanticAiWindowExtractor,
     WindowExtractionDraft,
     WindowExtractionPort,
+    compute_window_extraction_deadline_sec,
     verify_draft_anchors_and_quotes,
 )
 from augur.compiler.benchmark import (
@@ -66,6 +68,7 @@ from augur.compiler.spine import (
 from augur.compiler.window_compiler import (
     COMPILER_CHECKPOINT_NAMESPACE,
     MAX_COMPILER_WINDOW_BYTES,
+    BoundedWindowConcurrency,
     GuardedStateStore,
     GuardedWindowExtractor,
     WindowCheckpointPayload,
@@ -83,6 +86,8 @@ __all__ = (
     "AdjudicationRelationLiteral",
     "BibliographyWorkEntry",
     "BoundedBlockingTopK",
+    "BoundedWindowConcurrency",
+    "BoundedWindowDeadlineSec",
     "BoundedWindowMaxRetries",
     "CitationEdgePairSeq",
     "ClusterAdjudicatorPort",
@@ -128,6 +133,7 @@ __all__ = (
     "WindowExtractionPort",
     "compile_and_persist_document",
     "compile_document_windows",
+    "compute_window_extraction_deadline_sec",
     "contract_root_witnesses",
     "correlate_corpus_graphs",
     "fuse_cross_document_entities",

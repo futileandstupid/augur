@@ -119,6 +119,7 @@ def configure_compile_doc_parser(p_cmp: GuardedArgParser) -> None:
         default=None,
     )
     p_cmp.add_argument("--compiler-model", dest="compiler_model", default=None)
+    p_cmp.add_argument("--concurrency", dest="max_concurrency", type=int, default=4)
     p_cmp.add_argument("--agent-timeout-sec", dest="agent_timeout_sec", type=int, default=120)
     p_cmp.add_argument("--output", dest="output_rel", default=None)
     p_cmp.add_argument("--bedrock-manifest", dest="bedrock_manifest", default=None)
@@ -185,7 +186,8 @@ def configure_benchmark_crucible_parser(p_bmk: GuardedArgParser) -> None:
     )
     p_bmk.add_argument("--top-k", dest="top_k", type=int, default=10)
     p_bmk.add_argument("--max-retries", dest="max_window_retries", type=int, default=2)
-    p_bmk.add_argument("--agent-timeout-sec", dest="agent_timeout_sec", type=int, default=120)
+    p_bmk.add_argument("--concurrency", dest="max_concurrency", type=int, default=4)
+    p_bmk.add_argument("--agent-timeout-sec", dest="agent_timeout_sec", type=int, default=180)
     p_bmk.add_argument(
         "--format",
         dest="output_format",
@@ -248,6 +250,7 @@ def handle_compile_doc_cli(
             corpus_graph=ports.corpus_graph,
             blocking_index=blocking,
             extractor=extractor,
+            max_concurrency=int(args.max_concurrency),
             artifact_class=art_cls,
             title_hint=in_cp.resolved_path.name[:200],
         )
@@ -369,6 +372,7 @@ def handle_benchmark_crucible_cli(
         top_k_candidates=int(args.top_k),
         agent_timeout_sec=int(args.agent_timeout_sec),
         max_window_retries=int(args.max_window_retries),
+        max_concurrency=int(args.max_concurrency),
     )
     blocking = (
         ports.hybrid_index if isinstance(ports.hybrid_index, VertexBlockingIndexPort) else None

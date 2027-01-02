@@ -1324,10 +1324,10 @@ async def test_cli_mcp_capacities_flags_and_version_0_2_0(
         assert rc_escape == 1 and "traversal" in bad_err.getvalue()
 
     assert captured_manifests == ["bedrock.toml", "bedrock.toml"]
-    assert mcp_mod._SERVER_VERSION == "0.5.1"
+    assert mcp_mod._SERVER_VERSION == "0.5.2"
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["version"] == "0.5.1"
+    assert pyproject["project"]["version"] == "0.5.2"
 
 
 def _make_gateway_dossier(
@@ -1910,6 +1910,8 @@ def test_cli_benchmark_crucible_json_and_markdown_modes(tmp_path: Path) -> None:
             "benchmark-crucible",
             "--namespace",
             "cli_crucible_md",
+            "--concurrency",
+            "4",
             "--format",
             "markdown",
             "--output",
