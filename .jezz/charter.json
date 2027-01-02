@@ -9,7 +9,7 @@
     "detected_languages": [
       "python"
     ],
-    "existing_prod_modules": 36,
+    "existing_prod_modules": 38,
     "declared_dependencies": [
       "alloy",
       "bedrock",
@@ -32,7 +32,7 @@
     "missing_binaries": [],
     "verified_packages": [],
     "missing_packages": [],
-    "evidence_digest": "sha256:1fc6bc61f9ee167759329d8b8c4190d442f01e854bb8f1fde03b90e7f11ec506"
+    "evidence_digest": "sha256:eef03f849e4454c128730c14ad0c4b4e55ee67e2ffb0546bb086810e9e1c93cd"
   },
   "detected_triggers": [
     "constrained_domain",
@@ -56,9 +56,9 @@
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft wire boundary (#21), v0.3.0 verbatim anchor-quote span resolution (#24), v0.4.0 8-node/16-edge graph compiler and correlator (#26), and v0.5.0 MCP LLM parity and DOC-01..05 crucible benchmark (#28).",
+      "summary": "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft wire boundary (#21), v0.3.0 verbatim anchor-quote span resolution (#24), v0.4.0 8-node/16-edge graph compiler and correlator (#26), v0.5.0 MCP LLM parity and crucible benchmark (#28), and v0.5.1 agy CLI display-model alias mapping.",
       "decided_constraints": [
-        "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft wire boundary (#21), v0.3.0 verbatim anchor-quote span resolution (#24), v0.4.0 8-node/16-edge graph compiler and correlator (#26), and v0.5.0 MCP LLM parity and DOC-01..05 crucible benchmark (#28)."
+        "Six core compartment slices (domain, sandbox, connectors, kernel, compiler, gateway) covering Capacities OpenAPI v2 (#15), BedrockManifest AWS S3/DynamoDB/LanceDB runtime (#16), v0.2.2 polymorphic capacities_publish_draft wire boundary (#21), v0.3.0 verbatim anchor-quote span resolution (#24), v0.4.0 8-node/16-edge graph compiler and correlator (#26), v0.5.0 MCP LLM parity and crucible benchmark (#28), and v0.5.1 agy CLI display-model alias mapping."
       ]
     }
   ],
@@ -935,6 +935,86 @@
         "Live network calls during default uv run pytest execution."
       ],
       "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-AUGUR-12-AGY-CLI-MODEL-ALIASES",
+      "title": "Fix — Map Space-Free antigravity:* Slugs Onto Live agy CLI Display Models (v0.5.1)",
+      "objective": "Classify Antigravity Helium/Neon/Carbon/Hydrogen/Argon slugs to the google vendor family in augur.domain.routing, translate space-free antigravity:* model specs onto live agy CLI display model names via an AntigravityRunnerPort adapter in augur.kernel.providers, raise outer CLI coroutine ceiling to 3600s for multi-document crucible runs, and release augur v0.5.1.",
+      "invariants": [
+        {
+          "invariant_id": "INV-042",
+          "statement": "INV-AGY-ALIAS-001: classify_model_family classifies Antigravity Gemini tier slugs (helium, neon, carbon, hydrogen, argon, flash, pro, orchestrator) to google, and resolve_runtime_research_model translates space-free antigravity:* slugs onto live agy CLI display model names while passing custom BYOK model slugs through unchanged.",
+          "verification_symbol": "augur.kernel.providers.normalize_antigravity_cli_model_name"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_augur_domain_v051",
+          "owned_files": [
+            "src/augur/domain/routing.py"
+          ],
+          "contract_symbols": [
+            "augur.domain.routing.classify_model_family"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_augur_kernel_v051",
+          "owned_files": [
+            "src/augur/kernel/__init__.py",
+            "src/augur/kernel/providers.py"
+          ],
+          "contract_symbols": [
+            "augur.kernel.providers.normalize_antigravity_cli_model_name",
+            "augur.kernel.providers.resolve_runtime_research_model"
+          ],
+          "depends_on": [
+            "scope_augur_domain_v051"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_gateway_v051",
+          "owned_files": [
+            "blueprint.json",
+            "pyproject.toml",
+            "src/augur/gateway/cli.py",
+            "src/augur/gateway/mcp_server.py",
+            "src/augur/gateway/sealer.py",
+            "uv.lock"
+          ],
+          "contract_symbols": [
+            "augur.gateway.cli.run_augur_cli",
+            "augur.gateway.mcp_server.build_augur_mcp_server"
+          ],
+          "depends_on": [
+            "scope_augur_domain_v051",
+            "scope_augur_kernel_v051"
+          ]
+        },
+        {
+          "scope_id": "scope_augur_v051_tests",
+          "owned_files": [
+            "tests/test_domain_contracts.py",
+            "tests/test_gateway_cli_and_mcp.py",
+            "tests/test_research_kernel.py"
+          ],
+          "contract_symbols": [
+            "test_classify_model_family_across_loopback_and_direct_providers",
+            "test_antigravity_cli_display_model_alias_translation"
+          ],
+          "depends_on": [
+            "scope_augur_domain_v051",
+            "scope_augur_gateway_v051",
+            "scope_augur_kernel_v051"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Mutating os.environ during model resolution."
+      ],
+      "open_ambiguities": []
     }
   ],
   "mandate_dependencies": [],
@@ -942,14 +1022,14 @@
     {
       "mandate_id": "MND-AUGUR-01-DOMAIN",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 9,
+      "projected_compartment_modules": 10,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 20,
+      "inbound_core_importers": 22,
       "is_zero_fan_in_satellite": false,
       "public_api_sufficient": false,
       "net_new_runtime_deps": [],
@@ -970,8 +1050,8 @@
     {
       "mandate_id": "MND-AUGUR-02-SANDBOX",
       "disposition": "workspace_compartment",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -1001,8 +1081,8 @@
     {
       "mandate_id": "MND-AUGUR-03-CONNECTORS",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -1032,8 +1112,8 @@
     {
       "mandate_id": "MND-AUGUR-04-KERNEL",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 6,
@@ -1063,8 +1143,8 @@
     {
       "mandate_id": "MND-AUGUR-05-GATEWAY",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 7,
@@ -1091,8 +1171,8 @@
     {
       "mandate_id": "MND-AUGUR-06-CAPACITIES-V2",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -1122,8 +1202,8 @@
     {
       "mandate_id": "MND-AUGUR-07-BEDROCK-AWS",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 7,
@@ -1150,8 +1230,8 @@
     {
       "mandate_id": "MND-AUGUR-08-PUBLISH-WIRE-INV028",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 7,
@@ -1178,14 +1258,14 @@
     {
       "mandate_id": "MND-AUGUR-09-QUOTE-ATTRIBUTION-SEAM",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 9,
+      "projected_compartment_modules": 10,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 28,
+      "inbound_core_importers": 30,
       "is_zero_fan_in_satellite": false,
       "public_api_sufficient": false,
       "net_new_runtime_deps": [],
@@ -1206,14 +1286,14 @@
     {
       "mandate_id": "MND-AUGUR-10-DOCUMENT-GRAPH-COMPILER",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
-      "projected_package_modules": 36,
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 9,
+      "projected_compartment_modules": 10,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 24,
+      "inbound_core_importers": 26,
       "is_zero_fan_in_satellite": false,
       "public_api_sufficient": false,
       "net_new_runtime_deps": [],
@@ -1234,14 +1314,42 @@
     {
       "mandate_id": "MND-AUGUR-11-CRUCIBLE-BENCHMARK",
       "disposition": "in_package",
-      "existing_prod_modules": 36,
+      "existing_prod_modules": 38,
       "projected_package_modules": 38,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 10,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 24,
+      "inbound_core_importers": 26,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-AUGUR-12-AGY-CLI-MODEL-ALIASES",
+      "disposition": "in_package",
+      "existing_prod_modules": 38,
+      "projected_package_modules": 38,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 10,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 29,
       "is_zero_fan_in_satellite": false,
       "public_api_sufficient": false,
       "net_new_runtime_deps": [],
@@ -1260,5 +1368,5 @@
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:587fc24975eb87366d69c19245a5dccc0974bc942dea3628603fab18594cb2ac"
+  "charter_seal": "sha256:c7d77bd3cdf2f501e59ab00a6d3fd3d1662fc7e9f4fdafead08f825bf2414446"
 }

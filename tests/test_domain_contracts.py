@@ -135,7 +135,20 @@ def test_classify_model_family_across_loopback_and_direct_providers() -> None:
     assert classify_model_family("google:gemini-3.8-flash") == "google"
     assert classify_model_family("google-cloud:gemini-3.8-pro") == "google"
     assert classify_model_family("antigravity:gemini-3.8-pro") == "google"
+    assert classify_model_family("antigravity:helium") == "google"
+    assert classify_model_family("antigravity:helium-low") == "google"
+    assert classify_model_family("antigravity:neon") == "google"
+    assert classify_model_family("antigravity:carbon-medium") == "google"
+    assert classify_model_family("antigravity:hydrogen-high") == "google"
+    assert classify_model_family("antigravity:argon") == "google"
+    assert classify_model_family("antigravity:flash") == "google"
+    assert classify_model_family("antigravity:pro") == "google"
+    assert classify_model_family("antigravity:orchestrator-neon") == "google"
     assert classify_model_family("antigravity:claude-sonnet-4-6") == "anthropic"
+    assert are_distinct_model_families(
+        "antigravity:helium-low",
+        "anthropic:claude-sonnet-4-6",
+    )
     assert classify_model_family("antigravity:gpt-5") == "openai"
     assert classify_model_family("antigravity:local-router") == "unknown"
     assert classify_model_family("anthropic:claude-opus-4-6") == "anthropic"

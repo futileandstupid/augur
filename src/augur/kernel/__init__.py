@@ -17,7 +17,10 @@ from augur.kernel.orchestrator import (
     ResearchRuntimeOptions,
     run_epistemic_research,
 )
-from augur.kernel.providers import resolve_runtime_research_model
+from augur.kernel.providers import (
+    normalize_antigravity_cli_model_name,
+    resolve_runtime_research_model,
+)
 from augur.kernel.quotes import (
     ArtifactBlobMap,
     BoundedBlobBytes,
@@ -62,6 +65,7 @@ __all__ = (
     "extract_inline_double_quotes",
     "has_verified_primary_or_abstract_claim_span",
     "is_secondary_direct_quote_claim",
+    "normalize_antigravity_cli_model_name",
     "resolve_anchor_utf8_span",
     "resolve_runtime_research_model",
     "run_epistemic_research",

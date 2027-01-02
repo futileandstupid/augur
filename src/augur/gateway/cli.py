@@ -95,9 +95,9 @@ type GuardedClusterAdjudicator = Annotated[
 ]
 type GuardedConnector = Annotated[ConnectorPort, InstanceGuard(ConnectorPort)]
 type GuardedHttpClient = Annotated[httpx.AsyncClient, InstanceGuard(httpx.AsyncClient)]
-type BoundedCliTimeoutSec = Annotated[FiniteFloat, Field(gt=0.0, le=600.0)]
+type BoundedCliTimeoutSec = Annotated[FiniteFloat, Field(gt=0.0, le=3600.0)]
 
-_CLI_CORO_TIMEOUT_SEC: Final[float] = 600.0
+_CLI_CORO_TIMEOUT_SEC: Final[float] = 3600.0
 
 
 class AugurCliDependencies(BaseModel):

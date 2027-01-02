@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-AUGUR-12-AGY-CLI-MODEL-ALIASES",
+  "mandate_id": "MND-AUGUR-12-AGY-CLI-MODEL-ALIASES",
+  "head_sha": "1ca0238a66357ce0940bc3ed9e5d94884f298f42",
+  "red_attestation_digest": "sha256:ba39661cac9a3eb85eb229573701a0673dd673889138dc2fb4a1a61adf3618e2",
+  "green_test_digest": "sha256:75288a467e9ef8f52b068668f71e48838073ff511697cf1d3588183de4b21856",
+  "artifact_digest": "sha256:90bb019773010fb6dfb2ea2d8e7fff069d84380fa12a6e1baafd1145b074fe31",
+  "dossier_relpath": ".jezz/dossiers/PRM-AUGUR-12-AGY-CLI-MODEL-ALIASES.json",
+  "contract_obligations_checked": 8,
+  "sealed_at_iso": "2027-01-02T02:37:10Z",
+  "receipt_seal": "sha256:03367e7e77a3b08659fc2e218821c40e739fbb808509c899aded81591d7104da"
+}

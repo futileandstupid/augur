@@ -46,8 +46,10 @@ from augur.domain import (
     SynthesizedClaim,
 )
 from augur.kernel import (
+    ClaimAuditDecision,
     HybridWebSearchAdapter,
     ResearchRunConfig,
+    normalize_antigravity_cli_model_name,
     resolve_runtime_research_model,
     run_epistemic_research,
     verify_dossier_claims,
@@ -1244,6 +1246,7 @@ class _RecordingAgyRunner:
 
     def __init__(self) -> None:
         self.recorded_timeouts: list[float] = []
+        self.recorded_models: list[str] = []
 
     async def run_turn(
         self,
@@ -1253,7 +1256,8 @@ class _RecordingAgyRunner:
         conversation_id: str | None = None,
         timeout_sec: float = 240.0,
     ) -> AgyTurnResult:
-        _ = (agy_model, prompt, conversation_id)
+        _ = (prompt, conversation_id)
+        self.recorded_models.append(agy_model)
         self.recorded_timeouts.append(timeout_sec)
         return AgyTurnResult(
             conversation_id="conv-1",
@@ -1520,3 +1524,39 @@ async def test_synthesis_lexical_backfill_when_hybrid_index_returns_stale_hits(
     assert dossier.claims[0].claim_id == "CLM-LEX-BF"
     assert dossier.claims[0].provenance_spans[0].artifact_sha256 == sha
     assert dossier.claims[0].provenance_spans[0].end_byte <= len(raw)
+
+
+async def test_antigravity_cli_display_model_alias_translation() -> None:
+    """Space-free antigravity:* slugs translate onto live agy CLI display model names."""
+    from pydantic_ai import Agent
+
+    assert normalize_antigravity_cli_model_name("gemini-3-flash") == "Gemini Helium (Low)"
+    assert normalize_antigravity_cli_model_name("gemini-3.8-flash") == "Gemini Helium (Low)"
+    assert normalize_antigravity_cli_model_name("flash") == "Gemini Helium (Low)"
+    assert normalize_antigravity_cli_model_name("flash-lite") == "Gemini Helium (Low)"
+    assert normalize_antigravity_cli_model_name("helium-low") == "Gemini Helium (Low)"
+    assert normalize_antigravity_cli_model_name("gemini-helium") == "Gemini Helium (High)"
+    assert normalize_antigravity_cli_model_name("helium-medium") == "Gemini Helium (Medium)"
+    assert normalize_antigravity_cli_model_name("helium-xhigh") == "Gemini Helium (XHigh)"
+    assert normalize_antigravity_cli_model_name("neon") == "Gemini Neon (High)"
+    assert normalize_antigravity_cli_model_name("gemini-3-pro") == "Gemini Neon (High)"
+    assert normalize_antigravity_cli_model_name("neon-low") == "Gemini Neon (Low)"
+    assert normalize_antigravity_cli_model_name("carbon") == "Gemini Carbon (High)"
+    assert normalize_antigravity_cli_model_name("carbon-medium") == "Gemini Carbon (Medium)"
+    assert normalize_antigravity_cli_model_name("hydrogen-low") == "Gemini Hydrogen (Low)"
+    assert normalize_antigravity_cli_model_name("argon") == "Gemini Argon (High)"
+    assert normalize_antigravity_cli_model_name("argon-low") == "Gemini Argon (Low)"
+    assert normalize_antigravity_cli_model_name("orchestrator-neon") == "Orchestrator (Neon)"
+    assert normalize_antigravity_cli_model_name("claude-sonnet-4-6") == "claude-sonnet-4-6"
+
+    runner = _RecordingAgyRunner()
+    model = resolve_runtime_research_model(
+        "antigravity:gemini-3-flash",
+        agy_runner=runner,
+        timeout_sec=120,
+    )
+    agent: Agent[None, ClaimAuditDecision] = Agent(model, output_type=ClaimAuditDecision)
+    res = await agent.run("Verify sample claim.")
+    assert res.output.outcome == ClaimDisposition.SUPPORTED
+    assert runner.recorded_models == ["Gemini Helium (Low)"]
+    assert runner.recorded_timeouts == [120.0]
