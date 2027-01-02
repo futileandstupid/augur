@@ -59,6 +59,7 @@ from augur.domain import (
     ClaimDisposition,
     ConnectorCapabilitySpec,
     ConnectorPort,
+    CrucibleBenchmarkReport,
     EpistemicDossier,
     FalsificationVerdict,
     MutationPosture,
@@ -1323,10 +1324,10 @@ async def test_cli_mcp_capacities_flags_and_version_0_2_0(
         assert rc_escape == 1 and "traversal" in bad_err.getvalue()
 
     assert captured_manifests == ["bedrock.toml", "bedrock.toml"]
-    assert mcp_mod._SERVER_VERSION == "0.4.0"
+    assert mcp_mod._SERVER_VERSION == "0.5.0"
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["version"] == "0.4.0"
+    assert pyproject["project"]["version"] == "0.5.0"
 
 
 def _make_gateway_dossier(
@@ -1649,6 +1650,8 @@ def test_cli_compile_doc_outline_and_correlate_commands(tmp_path: Path) -> None:
         tmp_path,
         deps,
     )
+    assert isinstance(rep_a["outline_compression_bps"], int)
+    assert 0 <= rep_a["outline_compression_bps"] <= 10_000
     sha_a, sha_b = str(rep_a["doc_sha256"]), str(rep_b["doc_sha256"])
     out_json = _invoke_cli_json(
         ("outline", "--doc-sha256", sha_a, "--namespace", "cli_ns"),
@@ -1743,3 +1746,181 @@ async def test_mcp_compile_document_render_outline_and_correlate_tools(tmp_path:
             "augur_render_outline",
             {"doc_sha256": "f" * 64, "graph_namespace": "mcp_ns"},
         )
+
+
+def _build_mcp_llm_parity_models(
+    counts: dict[str, int],
+) -> tuple[FunctionModel, FunctionModel]:
+    def _compiler_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        counts["compiler"] += 1
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "referents": [
+                            {
+                                "key": "ref-proto-w",
+                                "subtype": "software_or_protocol",
+                                "canonical_name": "Protocol W",
+                                "identifiers": ["proto:protocol-w"],
+                                "verbatim_anchor": "Protocol W",
+                            }
+                        ],
+                        "statements": [
+                            {
+                                "key": "stmt-1",
+                                "subtype": "empirical_assertion",
+                                "outline_clause": "Protocol W achieves 55% latency drop",
+                                "verbatim_anchor": "Protocol W achieves 55%",
+                                "referent_keys": ["ref-proto-w"],
+                            }
+                        ],
+                    },
+                )
+            ]
+        )
+
+    def _adj_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        counts["adjudicator"] += 1
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "relation": "corroborates",
+                        "rationale": "Both documents corroborate Protocol W 55% latency drop.",
+                    },
+                )
+            ]
+        )
+
+    return FunctionModel(_compiler_fn), FunctionModel(_adj_fn)
+
+
+async def test_mcp_compile_and_correlate_llm_parity_and_family_rejection(
+    tmp_path: Path,
+) -> None:
+    """MCP compile/correlate dispatch onto PydanticAI when requested and reject same family."""
+    counts = {"compiler": 0, "adjudicator": 0}
+    comp_model, adj_model = _build_mcp_llm_parity_models(counts)
+    srv = build_augur_mcp_server(
+        tmp_path,
+        session_ceiling=MutationPosture.READ_ONLY,
+        runtime_deps=AugurMcpDependencies(
+            compiler_model_override=comp_model,
+            adjudicator_model_override=adj_model,
+        ),
+    )
+    det_res = await srv.call_tool(
+        "augur_compile_document",
+        {
+            "content_text": "# Doc 1\n\n## Findings\n\nProtocol W achieves 55% latency drop.\n",
+            "graph_namespace": "mcp_parity",
+        },
+    )
+    assert isinstance(det_res, CallToolResult) and isinstance(det_res.structured_content, dict)
+    assert counts["compiler"] == 0
+    assert 0 <= int(str(det_res.structured_content["outline_compression_bps"])) <= 10_000
+
+    llm_res = await srv.call_tool(
+        "augur_compile_document",
+        {
+            "content_text": (
+                "# Doc 2\n\n## Findings\n\nProtocol W achieves 55% drop across zones.\n"
+            ),
+            "graph_namespace": "mcp_parity",
+            "compiler_model": "google:gemini-3.8-flash",
+            "agent_timeout_sec": 90,
+        },
+    )
+    assert isinstance(llm_res, CallToolResult) and isinstance(llm_res.structured_content, dict)
+    assert counts["compiler"] >= 1
+    sha1 = str(det_res.structured_content["doc_sha256"])
+    sha2 = str(llm_res.structured_content["doc_sha256"])
+
+    _ = await srv.call_tool(
+        "augur_correlate_corpus",
+        {"doc_sha256s": [sha1, sha2], "graph_namespace": "mcp_parity"},
+    )
+    assert counts["adjudicator"] == 0
+
+    llm_cor = await srv.call_tool(
+        "augur_correlate_corpus",
+        {
+            "doc_sha256s": [sha1, sha2],
+            "graph_namespace": "mcp_parity",
+            "compiler_model": "google:gemini-3.8-flash",
+            "adjudicator_model": "anthropic:claude-sonnet-4-6",
+            "use_llm_adjudicator": True,
+            "agent_timeout_sec": 90,
+        },
+    )
+    assert isinstance(llm_cor, CallToolResult) and isinstance(llm_cor.structured_content, dict)
+    assert counts["adjudicator"] >= 1
+
+    with pytest.raises(ToolError, match="distinct"):
+        _ = await srv.call_tool(
+            "augur_correlate_corpus",
+            {
+                "doc_sha256s": [sha1, sha2],
+                "graph_namespace": "mcp_parity",
+                "compiler_model": "google:gemini-3.8-flash",
+                "adjudicator_model": "google:gemini-3.8-pro",
+                "use_llm_adjudicator": True,
+            },
+        )
+
+
+def test_cli_benchmark_crucible_json_and_markdown_modes(tmp_path: Path) -> None:
+    """CLI augur benchmark-crucible executes DOC-01..05 in both JSON and Markdown formats."""
+    deps = AugurCliDependencies()
+    json_out, json_err = io.StringIO(), io.StringIO()
+    rc_json = run_augur_cli(
+        (
+            "benchmark-crucible",
+            "--namespace",
+            "cli_crucible_json",
+            "--format",
+            "json",
+            "--output",
+            "reports/crucible.json",
+        ),
+        stdout=json_out,
+        stderr=json_err,
+        workspace_root=tmp_path,
+        deps=deps,
+    )
+    assert rc_json == 0 and json_err.getvalue() == ""
+    parsed = CrucibleBenchmarkReport.model_validate_json(json_out.getvalue())
+    assert [d.doc_id for d in parsed.documents] == [
+        "DOC-01",
+        "DOC-02",
+        "DOC-03",
+        "DOC-04",
+        "DOC-05",
+    ]
+    assert parsed.correlation_report.correlated_doc_count == 2
+    saved_json = ContainedPath.from_parts(tmp_path, "reports/crucible.json").resolved_path
+    assert saved_json.is_file()
+
+    md_out, md_err = io.StringIO(), io.StringIO()
+    rc_md = run_augur_cli(
+        (
+            "benchmark-crucible",
+            "--namespace",
+            "cli_crucible_md",
+            "--format",
+            "markdown",
+            "--output",
+            "reports/crucible.md",
+        ),
+        stdout=md_out,
+        stderr=md_err,
+        workspace_root=tmp_path,
+        deps=deps,
+    )
+    assert rc_md == 0 and md_err.getvalue() == ""
+    md_text = md_out.getvalue()
+    assert "DOC-01" in md_text and "DOC-05" in md_text
+    assert "|" in md_text

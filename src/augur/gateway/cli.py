@@ -56,9 +56,12 @@ from augur.domain import (
     select_projectable_claims,
 )
 from augur.gateway._cli_graph import (
+    GraphCliOverrides,
+    configure_benchmark_crucible_parser,
     configure_compile_doc_parser,
     configure_correlate_parser,
     configure_outline_parser,
+    handle_benchmark_crucible_cli,
     handle_compile_doc_cli,
     handle_correlate_cli,
     handle_outline_cli,
@@ -109,6 +112,8 @@ class AugurCliDependencies(BaseModel):
     corpus_graph: GuardedGraphPort | None = None
     window_extractor_override: GuardedWindowExtractor | None = None
     cluster_adjudicator_override: GuardedClusterAdjudicator | None = None
+    compiler_model_override: GuardedProviderModel | None = None
+    adjudicator_model_override: GuardedProviderModel | None = None
     connectors: Annotated[
         tuple[GuardedConnector, ...],
         WIRE_TUPLE_VALIDATOR,
@@ -292,6 +297,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     configure_correlate_parser(
         sub.add_parser("correlate", help="Correlate compiled G_d subgraphs into G_Sigma.")
+    )
+    configure_benchmark_crucible_parser(
+        sub.add_parser(
+            "benchmark-crucible",
+            help="Run DOC-01..05 or custom corpus crucible benchmark and correlation.",
+        )
     )
     return parser
 
@@ -555,6 +566,8 @@ def _handle_mcp(
             corpus_graph=deps.corpus_graph,
             window_extractor_override=deps.window_extractor_override,
             cluster_adjudicator_override=deps.cluster_adjudicator_override,
+            compiler_model_override=deps.compiler_model_override,
+            adjudicator_model_override=deps.adjudicator_model_override,
             synthesizer_model_override=deps.synthesizer_model_override,
             falsifier_model_override=deps.falsifier_model_override,
         )
@@ -576,6 +589,17 @@ def _handle_mcp(
     return 0
 
 
+def _build_graph_cli_overrides(deps: AugurCliDependencies | None) -> GraphCliOverrides:
+    if deps is None:
+        return GraphCliOverrides()
+    return GraphCliOverrides(
+        window_extractor=deps.window_extractor_override,
+        cluster_adjudicator=deps.cluster_adjudicator_override,
+        compiler_model=deps.compiler_model_override,
+        adjudicator_model=deps.adjudicator_model_override,
+    )
+
+
 def _dispatch_graph_cli(
     args: argparse.Namespace,
     root: Path,
@@ -587,17 +611,19 @@ def _dispatch_graph_cli(
     def _sync[T](coro: Coroutine[object, object, T]) -> T:
         return _run_coro_sync(coro, timeout_sec=timeout)
 
+    overrides = _build_graph_cli_overrides(deps)
     if args.command == "compile-doc":
         ports = _resolve_ports_for_cli(args, root, deps)
-        ext = deps.window_extractor_override if deps is not None else None
-        return handle_compile_doc_cli(args, root, ports, ext, _sync, stdout)
+        return handle_compile_doc_cli(args, root, ports, overrides, _sync, stdout)
     if args.command == "outline":
         ports = _resolve_ports_for_cli(args, root, deps)
         return handle_outline_cli(args, root, ports, stdout)
     if args.command == "correlate":
         ports = _resolve_ports_for_cli(args, root, deps)
-        adj = deps.cluster_adjudicator_override if deps is not None else None
-        return handle_correlate_cli(args, root, ports, adj, _sync, stdout)
+        return handle_correlate_cli(args, root, ports, overrides, _sync, stdout)
+    if args.command == "benchmark-crucible":
+        ports = _resolve_ports_for_cli(args, root, deps)
+        return handle_benchmark_crucible_cli(args, root, ports, overrides, _sync, stdout)
     return None
 
 

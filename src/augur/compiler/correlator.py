@@ -6,10 +6,9 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Annotated, Final, Self, TypedDict, Unpack
 
-from bedrock.domain import CorpusGraphPort, PositiveCasVersion, Sha256HexStr
+from bedrock.domain import CorpusGraphPort, Sha256HexStr
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
-    WIRE_TUPLE_VALIDATOR,
     IdentifierStr,
     InstanceGuard,
     LoopBudget,
@@ -47,6 +46,7 @@ from augur.domain import (
     derive_graph_node_id,
     hydrate_document_graph,
 )
+from augur.domain import CorpusCorrelationReport as CorpusCorrelationReport
 
 type BoundedBlockingTopK = Annotated[int, Field(ge=1, le=25)]
 type DocSha256Seq = Annotated[Sequence[Sha256HexStr], Field(min_length=1, max_length=256)]
@@ -110,26 +110,6 @@ class CorpusCorrelatorConfig(BaseModel):
             )
             raise ValueError(msg)
         return self
-
-
-class CorpusCorrelationReport(BaseModel):
-    """Sealed report returned after committing FactNodes and cross-doc edges to G_Sigma."""
-
-    model_config = STRICT_FROZEN_CONFIG
-
-    graph_namespace: IdentifierStr
-    correlated_doc_count: NonNegativeInt
-    overlay_version: PositiveCasVersion
-    promoted_facts: Annotated[
-        tuple[FactNode, ...],
-        WIRE_TUPLE_VALIDATOR,
-        Field(max_length=1024),
-    ] = ()
-    overlay_edges: Annotated[
-        tuple[GraphEdge, ...],
-        WIRE_TUPLE_VALIDATOR,
-        Field(max_length=4096),
-    ] = ()
 
 
 @dataclass(frozen=True)

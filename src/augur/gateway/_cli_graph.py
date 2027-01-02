@@ -1,4 +1,4 @@
-"""CLI subparsers and handlers for ``compile-doc``, ``outline``, and ``correlate``."""
+"""CLI subparsers and handlers for ``compile-doc``, ``outline``, ``correlate``, & crucible."""
 
 import argparse
 import io
@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated, Protocol, runtime_checkable
 
 from bedrock.domain import Sha256HexStr
+from jezz.agents.providers import GuardedProviderModel
 from jezz.guards import (
     STRICT_FROZEN_CONFIG,
     BoundedText,
@@ -25,6 +26,7 @@ from augur.compiler import (
     ClusterAdjudicatorPort,
     CorpusCorrelationReport,
     CorpusCorrelatorConfig,
+    CrucibleBenchmarkConfig,
     DeterministicRuleClusterAdjudicator,
     DeterministicRuleWindowExtractor,
     PydanticAiClusterAdjudicator,
@@ -32,10 +34,14 @@ from augur.compiler import (
     WindowExtractionPort,
     compile_and_persist_document,
     correlate_corpus_graphs,
+    run_crucible_benchmark,
 )
 from augur.domain import (
     ArtifactSourceClass,
+    BasisPointsInt,
     VertexBlockingIndexPort,
+    compute_outline_compression_bps,
+    render_crucible_benchmark_markdown,
     render_document_outline,
 )
 from augur.gateway.bedrock_runtime import BedrockRuntimePorts
@@ -61,6 +67,21 @@ class SyncCoroRunnerProto(Protocol):
 type GuardedSyncRunner = Annotated[SyncCoroRunnerProto, InstanceGuard(SyncCoroRunnerProto)]
 
 
+class GraphCliOverrides(BaseModel):
+    """Optional extractor, adjudicator, and runtime model overrides for graph CLI handlers."""
+
+    model_config = STRICT_FROZEN_CONFIG
+
+    window_extractor: (
+        Annotated[WindowExtractionPort, InstanceGuard(WindowExtractionPort)] | None
+    ) = None
+    cluster_adjudicator: (
+        Annotated[ClusterAdjudicatorPort, InstanceGuard(ClusterAdjudicatorPort)] | None
+    ) = None
+    compiler_model: GuardedProviderModel | None = None
+    adjudicator_model: GuardedProviderModel | None = None
+
+
 class CliCompileDocReport(BaseModel):
     """Typed CLI JSON report for 3-pass document graph compilation."""
 
@@ -72,6 +93,7 @@ class CliCompileDocReport(BaseModel):
     subgraph_artifact_uri: ShortText
     node_count: PositiveInt
     edge_count: NonNegativeInt
+    outline_compression_bps: BasisPointsInt
     outline: BoundedText
 
 
@@ -144,6 +166,36 @@ def configure_correlate_parser(p_cor: GuardedArgParser) -> None:
     p_cor.add_argument("--bedrock-manifest", dest="bedrock_manifest", default=None)
 
 
+@jezz_callable
+def configure_benchmark_crucible_parser(p_bmk: GuardedArgParser) -> None:
+    """Configure CLI arguments on the ``benchmark-crucible`` subparser."""
+    p_bmk.add_argument("--corpus-dir", dest="corpus_dir_rel", default=None)
+    p_bmk.add_argument("--namespace", dest="graph_namespace", default="augur_crucible")
+    p_bmk.add_argument("--compiler-model", dest="compiler_model", default=None)
+    p_bmk.add_argument(
+        "--adjudicator-model",
+        dest="adjudicator_model",
+        default="anthropic:claude-sonnet-4-6",
+    )
+    p_bmk.add_argument(
+        "--use-llm-adjudicator",
+        dest="use_llm_adjudicator",
+        action="store_true",
+        default=False,
+    )
+    p_bmk.add_argument("--top-k", dest="top_k", type=int, default=10)
+    p_bmk.add_argument("--max-retries", dest="max_window_retries", type=int, default=2)
+    p_bmk.add_argument("--agent-timeout-sec", dest="agent_timeout_sec", type=int, default=120)
+    p_bmk.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("json", "markdown"),
+        default="json",
+    )
+    p_bmk.add_argument("--output", dest="output_rel", default=None)
+    p_bmk.add_argument("--bedrock-manifest", dest="bedrock_manifest", default=None)
+
+
 def _write_and_emit_cli_text(
     root: Path,
     output_rel: str | None,
@@ -163,7 +215,7 @@ def handle_compile_doc_cli(
     args: GuardedNamespace,
     root: Path,
     ports: BedrockRuntimePorts,
-    extractor_override: Annotated[WindowExtractionPort, InstanceGuard(WindowExtractionPort)] | None,
+    overrides: GraphCliOverrides,
     run_sync: GuardedSyncRunner,
     stdout: GuardedTextStream,
 ) -> NonNegativeInt:
@@ -171,11 +223,12 @@ def handle_compile_doc_cli(
     in_cp = ContainedPath.from_parts(root, str(args.input_rel))
     raw_bytes = read_bounded_text(in_cp).encode("utf-8")
     extractor: WindowExtractionPort = (
-        extractor_override
-        if extractor_override is not None
+        overrides.window_extractor
+        if overrides.window_extractor is not None
         else (
             PydanticAiWindowExtractor(
                 str(args.compiler_model),
+                runtime_model=overrides.compiler_model,
                 agent_timeout_sec=int(args.agent_timeout_sec),
             )
             if args.compiler_model is not None
@@ -200,6 +253,11 @@ def handle_compile_doc_cli(
         )
     )
     doc_uri = compiled.nodes[0].provenance_spans[0].artifact_uri
+    outline_txt = render_document_outline(compiled)
+    comp_bps = compute_outline_compression_bps(
+        len(raw_bytes),
+        len(outline_txt.encode("utf-8")),
+    )
     report = CliCompileDocReport(
         graph_namespace=compiled.graph_namespace,
         doc_sha256=compiled.doc_sha256,
@@ -207,7 +265,8 @@ def handle_compile_doc_cli(
         subgraph_artifact_uri=sub_rec.artifact_uri,
         node_count=len(compiled.nodes),
         edge_count=len(compiled.edges),
-        outline=render_document_outline(compiled),
+        outline_compression_bps=comp_bps,
+        outline=outline_txt,
     )
     out_rel = str(args.output_rel) if args.output_rel is not None else None
     _write_and_emit_cli_text(root, out_rel, report.model_dump_json(indent=2), stdout)
@@ -243,9 +302,7 @@ def handle_correlate_cli(
     args: GuardedNamespace,
     root: Path,
     ports: BedrockRuntimePorts,
-    adjudicator_override: (
-        Annotated[ClusterAdjudicatorPort, InstanceGuard(ClusterAdjudicatorPort)] | None
-    ),
+    overrides: GraphCliOverrides,
     run_sync: GuardedSyncRunner,
     stdout: GuardedTextStream,
 ) -> NonNegativeInt:
@@ -258,11 +315,12 @@ def handle_correlate_cli(
         agent_timeout_sec=int(args.agent_timeout_sec),
     )
     adjudicator: ClusterAdjudicatorPort = (
-        adjudicator_override
-        if adjudicator_override is not None
+        overrides.cluster_adjudicator
+        if overrides.cluster_adjudicator is not None
         else (
             PydanticAiClusterAdjudicator(
                 cfg.adjudicator_model,
+                runtime_model=overrides.adjudicator_model,
                 agent_timeout_sec=cfg.agent_timeout_sec,
             )
             if bool(args.use_llm_adjudicator)
@@ -284,4 +342,56 @@ def handle_correlate_cli(
     )
     out_rel = str(args.output_rel) if args.output_rel is not None else None
     _write_and_emit_cli_text(root, out_rel, report.model_dump_json(indent=2), stdout)
+    return 0
+
+
+@jezz_callable
+def handle_benchmark_crucible_cli(
+    args: GuardedNamespace,
+    root: Path,
+    ports: BedrockRuntimePorts,
+    overrides: GraphCliOverrides,
+    run_sync: GuardedSyncRunner,
+    stdout: GuardedTextStream,
+) -> NonNegativeInt:
+    """Execute ``augur benchmark-crucible`` over DOC-01..05 or ``--corpus-dir``."""
+    corpus_dir = (
+        ContainedPath.from_parts(root, str(args.corpus_dir_rel)).resolved_path
+        if args.corpus_dir_rel is not None
+        else None
+    )
+    compiler_arg = str(args.compiler_model) if args.compiler_model is not None else None
+    cfg = CrucibleBenchmarkConfig(
+        graph_namespace=str(args.graph_namespace),
+        compiler_model=compiler_arg,
+        adjudicator_model=str(args.adjudicator_model),
+        use_llm_adjudicator=bool(args.use_llm_adjudicator),
+        top_k_candidates=int(args.top_k),
+        agent_timeout_sec=int(args.agent_timeout_sec),
+        max_window_retries=int(args.max_window_retries),
+    )
+    blocking = (
+        ports.hybrid_index if isinstance(ports.hybrid_index, VertexBlockingIndexPort) else None
+    )
+    report = run_sync(
+        run_crucible_benchmark(
+            cfg,
+            corpus_dir=corpus_dir,
+            artifact_lake=ports.artifact_lake,
+            state_store=ports.state_store,
+            corpus_graph=ports.corpus_graph,
+            blocking_index=blocking,
+            extractor=overrides.window_extractor,
+            adjudicator=overrides.cluster_adjudicator,
+            compiler_model_override=overrides.compiler_model,
+            adjudicator_model_override=overrides.adjudicator_model,
+        )
+    )
+    rendered = (
+        render_crucible_benchmark_markdown(report)
+        if str(args.output_format) == "markdown"
+        else report.model_dump_json(indent=2)
+    )
+    out_rel = str(args.output_rel) if args.output_rel is not None else None
+    _write_and_emit_cli_text(root, out_rel, rendered, stdout)
     return 0

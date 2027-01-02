@@ -73,7 +73,7 @@ type GuardedClusterAdjudicator = Annotated[
     InstanceGuard(ClusterAdjudicatorPort),
 ]
 
-_SERVER_VERSION: Final[str] = "0.4.0"
+_SERVER_VERSION: Final[str] = "0.5.0"
 _MCP_TOOL_BOUNDARY_ERRORS: Final[tuple[type[BaseException], ...]] = (
     CasConflictError,
     ValidationError,
@@ -108,6 +108,8 @@ class AugurMcpDependencies(BaseModel):
     corpus_graph: GuardedGraphPort | None = None
     window_extractor_override: GuardedWindowExtractor | None = None
     cluster_adjudicator_override: GuardedClusterAdjudicator | None = None
+    compiler_model_override: GuardedProviderModel | None = None
+    adjudicator_model_override: GuardedProviderModel | None = None
     synthesizer_model_override: GuardedProviderModel | None = None
     falsifier_model_override: GuardedProviderModel | None = None
 
@@ -384,6 +386,12 @@ def build_augur_mcp_server(
         ),
         cluster_adjudicator=(
             runtime_deps.cluster_adjudicator_override if runtime_deps is not None else None
+        ),
+        compiler_model_override=(
+            runtime_deps.compiler_model_override if runtime_deps is not None else None
+        ),
+        adjudicator_model_override=(
+            runtime_deps.adjudicator_model_override if runtime_deps is not None else None
         ),
     )
     register_graph_mcp_tools(

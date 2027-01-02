@@ -50,6 +50,7 @@ jobs:
           uv run jezz prove . --symbol clamp_citation_hop_depth --require-deductive
           uv run jezz prove . --symbol admits_claim_for_projection --require-deductive
           uv run jezz prove . --symbol classify_fact_subtype_rank --require-deductive
+          uv run jezz prove . --symbol compute_outline_compression_bps --require-deductive
 
       - name: Enforce Jezz JBC v1.3, Blueprint LVS, and Z3 Contract Proof Gate
         uses: futileandstupid/jezz@v0.9.4

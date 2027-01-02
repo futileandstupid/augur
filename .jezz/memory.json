@@ -418,6 +418,34 @@
         "test_crucible_five_document_compilation_and_dark_money_correlation",
         "test_graph_node_and_edge_bedrock_bijection_property"
       ]
+    },
+    {
+      "mandate_id": "MND-AUGUR-11-CRUCIBLE-BENCHMARK",
+      "title": "Issue #28 — MCP LLM-Extractor/Adjudicator Parity, Deductive Z3 Compression Kernel, and DOC-01..05 Crucible Benchmark (v0.5.0)",
+      "artifact_digest": "73380e92866d1463a30f728a9224df9077681f014d957beaf1a72d02760169cf",
+      "invariants": [
+        "INV-039 (augur.gateway._mcp_graph.register_graph_mcp_tools): INV-AUG-BENCH-001: augur_compile_document accepts optional compiler_model and agent_timeout_sec dispatching onto PydanticAiWindowExtractor when provided while preserving DeterministicRuleWindowExtractor when omitted, includes outline_compression_bps on McpCompileDocumentReport and CliCompileDocReport, and augur_correlate_corpus accepts use_llm_adjudicator and agent_timeout_sec dispatching onto PydanticAiClusterAdjudicator after CorpusCorrelatorConfig validates distinct model families.",
+        "INV-040 (augur.domain.crucible_metrics.compute_outline_compression_bps): INV-AUG-BENCH-002: augur.domain exposes pure Z3-proved compute_outline_compression_bps computing clamped basis points in [0, 10000] alongside frozen CrucibleDocumentMetrics and CrucibleBenchmarkReport schemas with zero I/O or agent-runtime imports, while verify_draft_anchors_and_quotes attributes failing anchors and quotes to exact draft element keys and PydanticAiWindowExtractor enforces bounded max_retries in [0, 3] with monotonic retry_count telemetry.",
+        "INV-041 (augur.compiler.benchmark.run_crucible_benchmark): INV-AUG-BENCH-003: run_crucible_benchmark and augur benchmark-crucible compile built-in DOC-01..05 or an operator-supplied corpus directory, record per-document window_count, retry_count, outline_compression_bps, and backpatched_scope_edges, correlate DOC-03 and DOC-05 when present or all compiled doc_sha256s, and emit structured JSON and Markdown telemetry reports."
+      ],
+      "contract_symbols": [
+        "augur.domain.crucible_metrics.compute_outline_compression_bps",
+        "augur.domain.crucible_metrics.CrucibleDocumentMetrics",
+        "augur.domain.crucible_metrics.CrucibleBenchmarkReport",
+        "augur.domain.crucible_metrics.render_crucible_benchmark_markdown",
+        "augur.compiler._extractors.verify_draft_anchors_and_quotes",
+        "augur.compiler._extractors.PydanticAiWindowExtractor",
+        "augur.compiler.benchmark.run_crucible_benchmark",
+        "augur.gateway._mcp_graph.register_graph_mcp_tools",
+        "augur.gateway._cli_graph.handle_benchmark_crucible_cli",
+        "augur.gateway.cli.run_augur_cli",
+        "augur.gateway.mcp_server.build_augur_mcp_server",
+        "augur.gateway.sealer.seal_augur_workspace",
+        "test_compute_outline_compression_bps_bounds_and_parity_property",
+        "test_pydantic_ai_window_extractor_recovers_via_model_retry_with_key_feedback",
+        "test_mcp_compile_and_correlate_llm_parity_and_family_rejection",
+        "test_cli_benchmark_crucible_json_and_markdown_modes"
+      ]
     }
   ],
   "architectural_notes": [],

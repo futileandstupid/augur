@@ -9,7 +9,15 @@ from bedrock.local import LocalCasArtifactLake, LocalSqliteCorpusGraph, LocalSql
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from jezz.guards import ContainedPath
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    RetryFeedbackPart,
+    RetryPromptPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from augur.compiler import (
@@ -17,8 +25,11 @@ from augur.compiler import (
     CorpusCorrelatorConfig,
     DeterministicRuleClusterAdjudicator,
     DeterministicRuleWindowExtractor,
+    DraftEventSpec,
+    DraftStatementSpec,
     PydanticAiClusterAdjudicator,
     PydanticAiWindowExtractor,
+    WindowExtractionDraft,
     compile_and_persist_document,
     compile_document_windows,
     contract_root_witnesses,
@@ -26,6 +37,7 @@ from augur.compiler import (
     link_document_graph,
     promote_cluster_to_fact,
     segment_document_spine,
+    verify_draft_anchors_and_quotes,
 )
 from augur.domain import (
     ArtifactSourceClass,
@@ -364,3 +376,150 @@ async def test_correlator_enforces_distinct_model_families_and_pydantic_ai_adapt
     assert report.overlay_version >= 1
     assert len(report.promoted_facts) >= 1
     _ = DeterministicRuleClusterAdjudicator()
+
+
+def test_verify_draft_anchors_and_quotes_attributes_exact_offending_keys() -> None:
+    """Failing anchors and quotes identify the exact DraftStatementSpec or DraftEventSpec key."""
+    win_bytes = b"Primary telemetry confirmed 99.4% packet delivery during the 2026 failover drill."
+    bad_stmt_draft = WindowExtractionDraft(
+        statements=(
+            DraftStatementSpec(
+                key="stmt-valid-01",
+                subtype="empirical_assertion",
+                outline_clause="Telemetry confirmed 99.4% packet delivery",
+                verbatim_anchor="confirmed 99.4% packet delivery",
+            ),
+            DraftStatementSpec(
+                key="stmt-bad-anchor-02",
+                subtype="empirical_assertion",
+                outline_clause="Unrelated fabricated metric",
+                verbatim_anchor="hallucinated anchor absent from window",
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="stmt-bad-anchor-02"):
+        verify_draft_anchors_and_quotes(bad_stmt_draft, win_bytes)
+
+    bad_evt_draft = WindowExtractionDraft(
+        events=(
+            DraftEventSpec(
+                key="evt-offending-07",
+                subtype="measurement",
+                outline_verb_phrase="Executed 2026 failover drill",
+                verbatim_anchor="missing event anchor token",
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="evt-offending-07"):
+        verify_draft_anchors_and_quotes(bad_evt_draft, win_bytes)
+
+    bad_quote_draft = WindowExtractionDraft(
+        statements=(
+            DraftStatementSpec(
+                key="stmt-bad-quote-09",
+                subtype="direct_quote",
+                outline_clause="Telemetry confirmed packet delivery",
+                verbatim_anchor="confirmed 99.4% packet delivery",
+                verbatim_quote="nonexistent verbatim quote slice",
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="stmt-bad-quote-09"):
+        verify_draft_anchors_and_quotes(bad_quote_draft, win_bytes)
+
+
+def _extract_retry_prompts(messages: list[ModelMessage]) -> list[str]:
+    found: list[str] = []
+    for msg in messages:
+        if isinstance(msg, ModelRequest):
+            for part in msg.parts:
+                if isinstance(part, RetryPromptPart | RetryFeedbackPart) or (
+                    isinstance(part, ToolReturnPart) and part.outcome == "retried"
+                ):
+                    found.append(str(part.content))
+    return found
+
+
+async def test_pydantic_ai_window_extractor_recovers_via_model_retry_with_key_feedback(
+    tmp_path: Path,
+) -> None:
+    """PydanticAiWindowExtractor recovers on attempt 1 via ModelRetry and increments retry_count."""
+    doc_text = (
+        "# Network Audit\n\n## Findings\n\n"
+        " Backbone link A sustained 400 Gbps throughput across 72 hours.\n"
+        " Edge switch C dropped 0.01% of frames if burst buffers saturated.\n"
+    )
+    raw = doc_text.encode("utf-8")
+    sha = compute_sha256_hex(raw)
+    spine = segment_document_spine(raw, artifact_uri=f"cas://sha256/{sha}", doc_sha256=sha)
+    attempts = 0
+    retry_feedback: list[str] = []
+
+    def _recovering_model(msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        nonlocal attempts
+        attempts += 1
+        retry_feedback.extend(_extract_retry_prompts(msgs))
+        second_anchor = (
+            "fabricated unresolvable switch anchor"
+            if attempts == 1
+            else "Edge switch C dropped 0.01% of frames"
+        )
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "statements": [
+                            {
+                                "key": "stmt-backbone-ok",
+                                "subtype": "empirical_assertion",
+                                "outline_clause": "Backbone link A sustained 400 Gbps",
+                                "verbatim_anchor": "Backbone link A sustained 400 Gbps",
+                            },
+                            {
+                                "key": "stmt-edge-offender",
+                                "subtype": "empirical_assertion",
+                                "outline_clause": "Edge switch C dropped 0.01% of frames",
+                                "verbatim_anchor": second_anchor,
+                            },
+                        ]
+                    },
+                )
+            ]
+        )
+
+    extractor = PydanticAiWindowExtractor(
+        model_spec="google:gemini-3.8-flash",
+        runtime_model=FunctionModel(_recovering_model),
+        max_retries=2,
+    )
+    state_store = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "retry_state.db"))
+    batches = await compile_document_windows(
+        spine,
+        raw,
+        state_store=state_store,
+        extractor=extractor,
+    )
+    assert attempts == 2
+    assert extractor.max_retries == 2
+    assert extractor.retry_count == 1
+    assert any("stmt-edge-offender" in prompt for prompt in retry_feedback)
+    compiled = link_document_graph(spine, batches, graph_namespace="augur_retry_ns")
+    stmts = [n for n in compiled.nodes if isinstance(n, StatementNode)]
+    assert len(stmts) == 2
+
+    zero_retry_state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "zero_retry.db"))
+    attempts = 0
+    no_retry_extractor = PydanticAiWindowExtractor(
+        model_spec="google:gemini-3.8-flash",
+        runtime_model=FunctionModel(_recovering_model),
+        max_retries=0,
+    )
+    with pytest.raises(ValueError, match="stmt-edge-offender"):
+        await compile_document_windows(
+            spine,
+            raw,
+            state_store=zero_retry_state,
+            extractor=no_retry_extractor,
+        )
+    assert no_retry_extractor.retry_count == 0

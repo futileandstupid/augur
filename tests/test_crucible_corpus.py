@@ -7,10 +7,13 @@ from bedrock.domain import compute_sha256_hex, serialize_canonical_subgraph
 from bedrock.index import LanceHybridIndex
 from bedrock.local import LocalCasArtifactLake, LocalSqliteCorpusGraph, LocalSqliteStateStore
 from jezz.guards import ContainedPath, read_bounded_text
+from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from augur.compiler import (
     CompilerWindowInput,
     CorpusCorrelatorConfig,
+    CrucibleBenchmarkConfig,
     DeterministicRuleClusterAdjudicator,
     DeterministicRuleWindowExtractor,
     WindowExtractionDraft,
@@ -18,6 +21,8 @@ from augur.compiler import (
     compile_document_windows,
     correlate_corpus_graphs,
     link_document_graph,
+    resolve_builtin_crucible_corpus_dir,
+    run_crucible_benchmark,
     segment_document_spine,
 )
 from augur.domain import (
@@ -27,6 +32,7 @@ from augur.domain import (
     ScopeNode,
     StatementNode,
     dehydrate_document_graph,
+    render_crucible_benchmark_markdown,
     render_document_outline,
 )
 
@@ -241,3 +247,159 @@ async def test_crucible_five_document_compilation_and_dark_money_correlation(
     )
     persisted_facts = graph_store.query_vertices_by_kind("crucible_dark_money", "fact")
     assert len(persisted_facts) == len(report.promoted_facts)
+
+
+async def test_run_crucible_benchmark_builtin_five_docs_and_custom_dir(tmp_path: Path) -> None:
+    """run_crucible_benchmark compiles DOC-01..05, records metrics, and correlates DOC-03/05."""
+    builtin_dir = resolve_builtin_crucible_corpus_dir()
+    assert builtin_dir.is_dir()
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "b_lake"))
+    index = LanceHybridIndex(ContainedPath.from_parts(tmp_path, "b_lance"), artifact_lake=lake)
+    state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "b_state.db"))
+    graph_store = LocalSqliteCorpusGraph(ContainedPath.from_parts(tmp_path, "b_state.db"), lake)
+
+    cfg = CrucibleBenchmarkConfig(graph_namespace="bench_crucible_five")
+    report = await run_crucible_benchmark(
+        cfg,
+        artifact_lake=lake,
+        state_store=state,
+        corpus_graph=graph_store,
+        blocking_index=index,
+    )
+    assert [d.doc_id for d in report.documents] == [
+        "DOC-01",
+        "DOC-02",
+        "DOC-03",
+        "DOC-04",
+        "DOC-05",
+    ]
+    doc2 = next(d for d in report.documents if d.doc_id == "DOC-02")
+    assert doc2.window_count >= 4
+    assert doc2.backpatched_scope_edges >= 1
+    assert 0 <= report.mean_compression_bps <= 10_000
+    assert report.total_window_retries == 0
+    assert report.correlation_report.correlated_doc_count == 2
+    assert len(report.correlation_report.promoted_facts) >= 2
+    md = render_crucible_benchmark_markdown(report)
+    assert "DOC-01" in md and "DOC-05" in md
+
+    custom_dir = ContainedPath.from_parts(tmp_path, "custom_corpus").resolved_path
+    custom_dir.mkdir(parents=True, exist_ok=True)
+    ContainedPath.from_parts(custom_dir, "alpha.md").resolved_path.write_text(
+        "# Alpha\n\n## Findings\n\nProtocol K reduces packet loss by 28% across clusters.\n",
+        encoding="utf-8",
+    )
+    ContainedPath.from_parts(custom_dir, "beta.md").resolved_path.write_text(
+        "# Beta\n\n## Findings\n\nProtocol K reduces packet loss by 28% under peak load.\n",
+        encoding="utf-8",
+    )
+    c_lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "c_lake"))
+    c_state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "c_state.db"))
+    c_graph = LocalSqliteCorpusGraph(ContainedPath.from_parts(tmp_path, "c_state.db"), c_lake)
+    custom_rep = await run_crucible_benchmark(
+        CrucibleBenchmarkConfig(graph_namespace="bench_custom"),
+        corpus_dir=custom_dir,
+        artifact_lake=c_lake,
+        state_store=c_state,
+        corpus_graph=c_graph,
+    )
+    assert len(custom_rep.documents) == 2
+    assert custom_rep.correlation_report.correlated_doc_count == 2
+
+
+async def test_run_crucible_benchmark_llm_modes_and_error_guards(tmp_path: Path) -> None:
+    """run_crucible_benchmark tracks LLM retries, modes, and fails closed on empty corpus dirs."""
+    custom_dir = ContainedPath.from_parts(tmp_path, "llm_corpus").resolved_path
+    custom_dir.mkdir(parents=True, exist_ok=True)
+    ContainedPath.from_parts(custom_dir, "doc03_a.md").resolved_path.write_text(
+        "# A\n\n## Findings\n\nMetric M reached 88% across region east.\n",
+        encoding="utf-8",
+    )
+    ContainedPath.from_parts(custom_dir, "doc05_b.md").resolved_path.write_text(
+        "# B\n\n## Findings\n\nMetric M reached 88% across region west.\n",
+        encoding="utf-8",
+    )
+    calls = 0
+
+    def _comp_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        nonlocal calls
+        calls += 1
+        anchor = "missing anchor first pass" if calls == 1 else "Metric M reached 88%"
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "referents": [
+                            {
+                                "key": "ref-m",
+                                "subtype": "concept",
+                                "canonical_name": "Metric M",
+                                "identifiers": ["metric:m"],
+                                "verbatim_anchor": "Metric M",
+                            }
+                        ],
+                        "statements": [
+                            {
+                                "key": "stmt-m",
+                                "subtype": "empirical_assertion",
+                                "outline_clause": "Metric M reached 88%",
+                                "verbatim_anchor": anchor,
+                                "referent_keys": ["ref-m"],
+                            }
+                        ],
+                    },
+                )
+            ]
+        )
+
+    def _adj_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={"relation": "corroborates", "rationale": "Shared Metric M 88%."},
+                )
+            ]
+        )
+
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "llm_lake"))
+    state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "llm_state.db"))
+    graph_store = LocalSqliteCorpusGraph(ContainedPath.from_parts(tmp_path, "llm_state.db"), lake)
+    rep = await run_crucible_benchmark(
+        CrucibleBenchmarkConfig(
+            graph_namespace="bench_llm",
+            compiler_model="google:gemini-3.8-flash",
+            adjudicator_model="anthropic:claude-sonnet-4-6",
+            use_llm_adjudicator=True,
+        ),
+        corpus_dir=custom_dir,
+        artifact_lake=lake,
+        state_store=state,
+        corpus_graph=graph_store,
+        compiler_model_override=FunctionModel(_comp_fn),
+        adjudicator_model_override=FunctionModel(_adj_fn),
+    )
+    assert rep.extractor_mode == "pydantic_ai:google:gemini-3.8-flash"
+    assert rep.adjudicator_mode == "pydantic_ai:anthropic:claude-sonnet-4-6"
+    assert rep.total_window_retries == 1
+
+    empty_dir = ContainedPath.from_parts(tmp_path, "empty_corpus").resolved_path
+    empty_dir.mkdir(parents=True, exist_ok=True)
+    with pytest.raises(ValueError, match="No UTF-8 corpus documents"):
+        await run_crucible_benchmark(
+            CrucibleBenchmarkConfig(adjudicator_model="google:gemini-3.8-flash"),
+            corpus_dir=empty_dir,
+            artifact_lake=lake,
+            state_store=state,
+            corpus_graph=graph_store,
+        )
+    missing_dir = ContainedPath.from_parts(tmp_path, "missing_corpus").resolved_path
+    with pytest.raises(FileNotFoundError):
+        await run_crucible_benchmark(
+            CrucibleBenchmarkConfig(),
+            corpus_dir=missing_dir,
+            artifact_lake=lake,
+            state_store=state,
+            corpus_graph=graph_store,
+        )

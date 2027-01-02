@@ -4,6 +4,7 @@ import ast
 from pathlib import Path
 from typing import Final
 
+import icontract
 import pytest
 from bedrock.domain import ProvenanceSpan
 from bedrock.index import LanceHybridIndex
@@ -11,12 +12,16 @@ from bedrock.local import LocalCasArtifactLake
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from jezz.guards import ContainedPath
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from augur.domain import (
     ActorNode,
     ArtifactSourceClass,
+    BasisPointsInt,
     CompiledDocumentGraph,
+    CorpusCorrelationReport,
+    CrucibleBenchmarkReport,
+    CrucibleDocumentMetrics,
     EdgeKind,
     EventNode,
     FactNode,
@@ -32,6 +37,7 @@ from augur.domain import (
     VertexBlockingIndexPort,
     classify_fact_subtype,
     classify_fact_subtype_rank,
+    compute_outline_compression_bps,
     dehydrate_document_graph,
     dehydrate_graph_edge,
     dehydrate_graph_node,
@@ -42,6 +48,7 @@ from augur.domain import (
     hydrate_document_graph,
     hydrate_graph_edge,
     hydrate_graph_node,
+    render_crucible_benchmark_markdown,
     render_document_outline,
 )
 
@@ -576,3 +583,86 @@ def test_compiled_document_graph_rejects_orphan_scope_and_unreachable_statement(
             nodes=valid.nodes,
             edges=no_item_edges,
         )
+
+
+@settings(max_examples=120)
+@given(
+    raw_byte_len=st.integers(min_value=1, max_value=16_777_216),
+    outline_byte_len=st.integers(min_value=0, max_value=16_777_216),
+)
+def test_compute_outline_compression_bps_bounds_and_parity_property(
+    raw_byte_len: int,
+    outline_byte_len: int,
+) -> None:
+    """compute_outline_compression_bps matches Z3 formula and clamps into [0, 10000]."""
+    bps = compute_outline_compression_bps(raw_byte_len, outline_byte_len)
+    expected = min(10_000, (outline_byte_len * 10_000) // raw_byte_len)
+    assert 0 <= bps <= 10_000
+    assert bps == expected
+    if outline_byte_len == 0:
+        assert bps == 0
+    if outline_byte_len >= raw_byte_len:
+        assert bps == 10_000
+    if outline_byte_len < 16_777_216:
+        assert compute_outline_compression_bps(raw_byte_len, outline_byte_len + 1) >= bps
+
+
+def test_crucible_telemetry_schemas_frozen_and_markdown_rendering() -> None:
+    """CrucibleDocumentMetrics and CrucibleBenchmarkReport round-trip and render Markdown."""
+    bps_adapter: TypeAdapter[BasisPointsInt] = TypeAdapter(BasisPointsInt)
+    assert bps_adapter.validate_python(compute_outline_compression_bps(1000, 250)) == 2500
+    assert compute_outline_compression_bps(1000, 0) == 0
+    assert compute_outline_compression_bps(1000, 1500) == 10_000
+    with pytest.raises((ValidationError, icontract.ViolationError)):
+        _ = compute_outline_compression_bps(0, 100)
+    with pytest.raises((ValidationError, icontract.ViolationError)):
+        _ = compute_outline_compression_bps(16_777_217, 100)
+
+    fid = derive_graph_node_id(
+        kind="fact",
+        subtype="vetted_consensus",
+        canonical_key="bench-fact",
+        doc_sha256=None,
+    )
+    fact = FactNode(
+        node_id=fid,
+        subtype=FactSubtype.VETTED_CONSENSUS,
+        canonical_outline="Corroborated Form 990 donor nondisclosure across witnesses",
+        independent_root_witness_count=2,
+        supporting_artifact_count=2,
+        vetting_rationale="Independent documents corroborate Form 990 nondisclosure.",
+        provenance_spans=(_span(0, 32),),
+    )
+    doc_m = CrucibleDocumentMetrics(
+        doc_id="DOC-02",
+        doc_sha256=_DOC_A_SHA,
+        raw_bytes=19_717,
+        outline_bytes=4_929,
+        outline_compression_bps=compute_outline_compression_bps(19_717, 4_929),
+        window_count=5,
+        retry_count=1,
+        node_counts_by_kind={"section": 6, "statement": 18},
+        edge_counts_by_kind={"contains_item": 18, "scoped_by": 4},
+        backpatched_scope_edges=2,
+    )
+    corr = CorpusCorrelationReport(
+        graph_namespace="augur_crucible",
+        correlated_doc_count=2,
+        overlay_version=1,
+        promoted_facts=(fact,),
+        overlay_edges=(),
+    )
+    report = CrucibleBenchmarkReport(
+        graph_namespace="augur_crucible",
+        extractor_mode="pydantic_ai:google:gemini-3.8-flash",
+        adjudicator_mode="pydantic_ai:anthropic:claude-sonnet-4-6",
+        documents=(doc_m,),
+        correlation_report=corr,
+        mean_compression_bps=doc_m.outline_compression_bps,
+        total_window_retries=1,
+    )
+    assert CrucibleBenchmarkReport.model_validate_json(report.model_dump_json()) == report
+    md = render_crucible_benchmark_markdown(report)
+    assert "DOC-02" in md
+    assert str(doc_m.outline_compression_bps) in md
+    assert "vetted_consensus" in md

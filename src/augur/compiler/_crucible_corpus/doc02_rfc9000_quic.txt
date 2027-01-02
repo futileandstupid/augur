@@ -1,0 +1,361 @@
+Internet Engineering Task Force (IETF)                        J. Iyengar, Ed.
+Request for Comments: 9000                                            Fastly
+Category: Standards Track                                     M. Thomson, Ed.
+ISSN: 2070-1721                                                      Mozilla
+                                                                    May 2021
+
+
+        QUIC: A UDP-Based Multiplexed and Secure Transport
+
+Abstract
+
+   This document defines the core of the QUIC transport protocol (RFC 9000).
+   QUIC provides applications with flow-controlled streams for structured
+   communication, low-latency connection establishment, and network path
+   migration. QUIC includes security measures that ensure confidentiality,
+   integrity, and availability in a range of deployment circumstances.
+
+1. Introduction
+
+   QUIC is a multiplexed and secure general-purpose transport protocol built
+   atop User Datagram Protocol (UDP) datagrams. The Internet Engineering Task
+   Force (IETF) standardized QUIC in RFC 9000 to unify connection migration,
+   stream multiplexing without head-of-line blocking, and authenticated
+   encryption derived from TLS 1.3 [RFC9001] and loss detection [RFC9002].
+
+1.1. Document Structure and Terminology
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in BCP 14
+   [RFC2119] [RFC8174] when, and only when, they appear in all capitals.
+
+   In this specification, a QUIC connection (Connection) means a shared
+   transport state machine between two QUIC endpoints identified by variable-
+   length Connection IDs (CID). A QUIC stream (Stream) means an ordered,
+   unidirectional or bidirectional byte abstraction multiplexed inside a
+   single QUIC connection. Maximum Transmission Unit (MTU) denotes the
+   largest UDP payload path size validated without IP fragmentation.
+
+2. Streams
+
+   Streams in QUIC provide a lightweight, ordered byte-stream abstraction to
+   an application. Streams can be unidirectional or bidirectional. Across a
+   QUIC connection, independent QUIC streams eliminate transport-layer head-
+   of-line blocking when individual UDP packets experience loss or reordering.
+
+2.1. Stream Types and Identifiers
+
+   Streams are identified within a QUIC connection by a 62-bit unsigned
+   integer Stream ID. The least significant bit (0x01) of the Stream ID
+   identifies the initiator of the QUIC stream: client-initiated streams have
+   even Stream IDs and server-initiated streams have odd Stream IDs. The
+   second least significant bit (0x02) distinguishes bidirectional streams
+   from unidirectional streams.
+
+   An endpoint MUST NOT reuse a Stream ID within a single QUIC connection.
+   A peer receiving a frame for a QUIC stream that violates initiator parity
+   or exceeds advertised stream limits MUST treat receipt as a connection
+   error of type STREAM_STATE_ERROR or STREAM_LIMIT_ERROR.
+
+2.2. Sending and Receiving Data on a QUIC Stream
+
+   Endpoints transmit application bytes inside STREAM frames carrying an
+   explicit byte offset and length. Because UDP datagrams can arrive out of
+   order, a receiver reassembles STREAM frame byte intervals into contiguous
+   ordered data before delivery to the application protocol.
+
+   An endpoint MUST deliver data on a QUIC stream in sequential byte-offset
+   order if the application reads from the ordered stream interface. On any
+   QUIC stream, the sum of frame offset and frame length MUST NOT exceed
+   2^62 - 1 bytes; if an endpoint receives a STREAM frame exceeding this
+   maximum offset bound, it MUST terminate the QUIC connection immediately
+   with a FRAME_ENCODING_ERROR transport error code.
+
+   A sender MUST NOT retransmit altered application bytes at a previously
+   transmitted byte offset on the same QUIC stream. Every byte position on a
+   QUIC stream is immutable once assigned in an initial STREAM frame.
+
+3. Stream States and Lifecycle Transitions
+
+   Each directional half of a QUIC stream traverses a deterministic state
+   machine from Ready to Send, Data Sent, and Data Recvd (or Reset Sent and
+   Reset Recvd on abrupt cancellation). Unidirectional streams instantiate
+   exclusively the sending state machine at the initiator and the receiving
+   state machine at the peer.
+
+   An endpoint MUST NOT send STREAM or STREAM_DATA_BLOCKED frames on the
+   sending part of a QUIC stream after entering the Reset Sent or Data Recvd
+   terminal states. Conversely, a receiver that has emitted STOP_SENDING on a
+   QUIC stream MAY discard subsequent incoming STREAM frames for that stream,
+   provided that connection-level flow control accounting remains consistent
+   with the highest received byte offset.
+
+4. Flow Control
+
+   It is necessary to limit the amount of data that a sender can have
+   outstanding at any time so that a fast sender does not overwhelm a slow
+   receiver or exhaust receiver buffer memory across multiplexed streams.
+
+4.1. Data Flow Control and Multi-Window Credit Accounting
+
+   QUIC employs limit-based credit flow control at two simultaneous levels:
+   stream flow control constrains the highest byte offset sent on each
+   individual QUIC stream via MAX_STREAM_DATA frames, and connection flow
+   control constrains the aggregate sum of highest byte offsets across all
+   QUIC streams on a QUIC connection via MAX_DATA frames.
+
+   A sender MUST NOT send data beyond the flow control limit advertised by
+   its peer on either a QUIC stream or a QUIC connection. A receiver MUST
+   close the QUIC connection with a FLOW_CONTROL_ERROR if the sender violates
+   the advertised connection MAX_DATA limit or per-stream MAX_STREAM_DATA
+   credit window.
+
+   A receiver MUST maintain cumulative connection flow control accounting
+   using the final size or highest received offset of every QUIC stream,
+   even if a QUIC stream is aborted early via RESET_STREAM before intermediate
+   bytes arrive. Monotonic MAX_DATA and MAX_STREAM_DATA updates ensure that
+   out-of-order packet arrival cannot shrink granted credit; an endpoint MUST
+   ignore any MAX_DATA frame carrying a maximum data value smaller than a
+   previously accepted value on that QUIC connection.
+
+   To avoid sender stalls across high-bandwidth-delay-product paths, an
+   endpoint receiving ordered application reads SHOULD emit updated MAX_DATA and
+   MAX_STREAM_DATA frames well before the sender exhausts remaining credit.
+   However, emitting MAX_DATA updates on every individual packet increases
+   control-frame overhead and amplification surface; implementations balance
+   update frequency against round-trip latency measurements from [RFC9002].
+
+   When a sender becomes unable to transmit new application bytes because
+   stream or connection credit is exhausted, the sender SHOULD emit a
+   STREAM_DATA_BLOCKED or DATA_BLOCKED frame indicating the byte limit at
+   which transmission stalled. A receiver MUST NOT rely exclusively on
+   DATA_BLOCKED or STREAM_DATA_BLOCKED frames to advance flow control windows
+   on a QUIC connection because blocked signaling frames can be lost in
+   transit without triggering standalone retransmission timers unless paired
+   with ack-eliciting recovery probes.
+
+   Final size consistency is mandatory across normal FIN completion and
+   abrupt RESET_STREAM termination on every QUIC stream. Once an endpoint
+   observes a STREAM frame with the FIN bit set or a RESET_STREAM frame
+   declaring a Final Size on a QUIC stream, the final size of that QUIC
+   stream is sealed. An endpoint MUST treat any subsequent STREAM frame or
+   RESET_STREAM frame that changes the known Final Size, or carries data at
+   or beyond the established Final Size on that QUIC stream, as a connection
+   error of type FINAL_SIZE_ERROR and terminate the QUIC connection.
+
+   Initial flow control limits for a QUIC connection and for newly created
+   QUIC streams are established during the handshake via the transport
+   parameters initial_max_data, initial_max_stream_data_bidi_local,
+   initial_max_stream_data_bidi_remote, and initial_max_stream_data_uni. If
+   a client transmits 0-RTT application data on a resumed QUIC connection,
+   the client MUST NOT exceed the flow control limits remembered from the
+   resumed session ticket, and the server MUST reject 0-RTT packets if the
+   resumed QUIC connection reduces any initial flow control parameter below
+   the previously issued ticket value.
+
+   Furthermore, CRYPTO frames carrying TLS handshake messages in Initial,
+   Handshake, and 1-RTT packet number spaces are not subject to MAX_DATA
+   connection flow control on a QUIC connection, because deadlock would occur
+   if application data exhausted MAX_DATA prior to TLS key update or post-
+   handshake authentication. Instead, every endpoint MUST enforce a dedicated
+   bounded cryptographic buffer limit for CRYPTO frame byte offsets and MUST
+   abort the QUIC connection with a CRYPTO_BUFFER_EXCEEDED transport error if
+   unconsumed or out-of-order CRYPTO frame data exceeds its local buffer cap.
+
+   In multi-tenant proxy deployments forwarding hundreds of concurrent QUIC
+   streams over a single upstream QUIC connection, uneven consumption rates
+   across downstream receivers can cause one stalled QUIC stream to consume
+   shared connection-level MAX_DATA credit if auto-tuning increases connection
+   windows indiscriminately. Therefore, an endpoint MUST cap per-stream
+   MAX_STREAM_DATA growth relative to total connection MAX_DATA memory so
+   that no single stalled QUIC stream starves sibling active QUIC streams on
+   the same QUIC connection.
+
+4.2. Controlling Concurrency of Streams
+
+   An endpoint limits cumulative concurrent stream creation on a QUIC
+   connection using MAX_STREAMS frames (separately for bidirectional and
+   unidirectional QUIC streams). An endpoint MUST NOT open a new QUIC stream
+   whose stream count index exceeds the peer's current MAX_STREAMS limit.
+   Advertising an initial max_streams transport parameter of zero prohibits
+   the peer from opening any QUIC stream of that directionality until an
+   explicit MAX_STREAMS frame grants credit after handshake completion.
+
+5. Connections and Connection Identifiers
+
+   Each QUIC connection is decoupled from the underlying four-tuple of source
+   IP address, source UDP port, destination IP address, and destination UDP
+   port. Endpoints route packets belonging to an established QUIC connection
+   using the Destination Connection ID field in the QUIC short packet header.
+
+5.1. Connection ID Issuance and Retirement
+
+   During handshake and active transport, endpoints issue spare Connection IDs
+   via NEW_CONNECTION_ID frames so that a peer migrating across NAT rebindings
+   or cellular/Wi-Fi interfaces can switch to an unlinked Connection ID
+   without correlating network observer traces.
+
+   An endpoint MUST NOT use the same Connection ID across two concurrent
+   network paths if privacy against passive path linkability is required.
+   When retiring a Connection ID via RETIRE_CONNECTION_ID, an endpoint MUST
+   specify the sequence number of a previously received NEW_CONNECTION_ID
+   frame and MUST cease transmitting packets bearing that retired identifier.
+
+7. Cryptographic and Transport Handshake
+
+   QUIC relies on a combined cryptographic and transport handshake embedded
+   in CRYPTO frames to negotiate TLS 1.3 keys [RFC9001] and exchange integrity-
+   protected transport_parameters extensions in a single round-trip time
+   (1-RTT), with optional 0-RTT early application data when resuming a prior
+   cryptographic session ticket.
+
+   Every endpoint MUST authenticate transport parameters inside the TLS 1.3
+   EncryptedExtensions or ServerHello transcript on every QUIC connection.
+   An endpoint MUST reject the QUIC connection with a TRANSPORT_PARAMETER_ERROR
+   if any mandatory transport parameter violates protocol encoding bounds or
+   if initial_source_connection_id fails to match the Source Connection ID
+   observed in the peer's Initial packet header.
+
+   0-RTT early data on a QUIC connection carries replay exposure because TLS
+   session tickets can be duplicated by an on-path adversary. Therefore, a
+   server MUST NOT process 0-RTT application requests that cause non-idempotent
+   state mutations unless application-layer anti-replay tracking rejects
+   duplicate token execution.
+
+8. Address Validation
+
+   Address validation ensures that an endpoint cannot be used as an unwitting
+   traffic amplifier targeting a spoofed victim IP address over unverified UDP
+   return paths.
+
+8.1. Address Validation during Connection Establishment
+
+   Prior to confirming that a client actually receives packets at its claimed
+   source IP address and UDP port, a QUIC server enforces a strict anti-
+   amplification limit on the QUIC connection. Under the anti-amplification
+   limit, a server MUST NOT send more than three times as many bytes as the
+   number of bytes it has received from the client on that unvalidated
+   network address.
+
+   A server MAY validate a client address prior to allocating full QUIC
+   connection state by transmitting a Retry packet containing an integrity-
+   protected address validation token, or by issuing a NEW_TOKEN frame during
+   a previous authenticated QUIC connection for subsequent connections.
+
+8.2. Path Validation During Connection Migration
+
+   When a client migrates an active QUIC connection to a new local or peer-
+   visible network address, the responding endpoint MUST validate reachability
+   of the new path using PATH_CHALLENGE and PATH_RESPONSE frames containing
+   64 bits of unpredictable cryptographic entropy. Until PATH_RESPONSE echoes
+   the exact 8-byte challenge payload, the endpoint MUST enforce the 3x anti-
+   amplification limit on packets sent toward the unvalidated migration path.
+
+10. Connection Termination
+
+   A QUIC connection terminates through one of three distinct mechanisms:
+   idle timeout, immediate close via CONNECTION_CLOSE frames, or stateless
+   reset when an endpoint loses volatile connection state unexpectedly.
+
+10.1. Idle Timeout
+
+   If a max_idle_timeout transport parameter is negotiated on a QUIC
+   connection, the QUIC connection silently closes without transmitting any
+   packets if neither authentic incoming packets are processed nor ack-
+   eliciting outgoing packets are acknowledged within the effective idle
+   timeout duration. To prevent premature middlebox NAT state expiry while
+   avoiding spurious tail probes, endpoints compute effective idle timeout as
+   the minimum of both peers' advertised non-zero max_idle_timeout values and
+   at least three times the current Probe Timeout (PTO) interval [RFC9002].
+
+10.2. Immediate Close and Draining Period
+
+   An endpoint sends a CONNECTION_CLOSE frame to terminate a QUIC connection
+   immediately upon detecting a protocol violation or application shutdown.
+   After sending or receiving a CONNECTION_CLOSE frame, the QUIC connection
+   enters the closing or draining state for approximately three PTO intervals,
+   during which the endpoint MUST discard incoming application frames on any
+   QUIC stream and MUST NOT transmit any frames other than rate-limited
+   CONNECTION_CLOSE responses.
+
+10.3. Stateless Reset Exception
+
+   A stateless reset is provided as an option of last resort for an endpoint
+   that loses all volatile state of an active QUIC connection after a crash
+   or reboot while continuing to receive short-header UDP packets at the same
+   socket address. Normally, an endpoint MUST authenticate every packet on a
+   QUIC connection with AEAD packet protection keys; however, an endpoint is
+   permitted to terminate an unrecoverable QUIC connection without AEAD keys
+   unless stateless_reset_token issuance was disabled or the incoming packet
+   is shorter than 22 bytes, by emitting a pseudo-random Stateless Reset
+   datagram ending in the 16-byte stateless_reset_token previously disclosed
+   in transport parameters or NEW_CONNECTION_ID.
+
+14. Datagram Size and Path Maximum Transmission Unit
+
+   A QUIC connection cannot be established unless the network path supports a
+   UDP payload size of at least 1200 bytes in both directions. A client MUST
+   expand the UDP payload carrying an Initial packet to at least 1200 bytes
+   by appending PADDING frames (or coalesced QUIC packets) so that both
+   minimum path MTU compliance and initial anti-amplification credit are
+   established simultaneously on the first flight.
+
+19. Security Considerations
+
+   QUIC connections and multiplexed QUIC streams remain subject to transport-
+   level resource exhaustion, volumetric UDP reflection, optimistic ACK
+   manipulation, and stream fragmentation attacks even when TLS 1.3 AEAD
+   cryptographic protection [RFC9001] is active.
+
+19.1. Amplification Attack Mitigation and Address Validation Caveats
+
+   The 3x anti-amplification limit in Section 8.1 bounds worst-case volumetric
+   reflection prior to address validation on a QUIC connection; however, an
+   endpoint MUST enforce the 3x anti-amplification limit even during active
+   loss recovery timers unless client address ownership has been cryptographically
+   confirmed via handshake Packet Number space acknowledgment or a verified
+   Retry token. Without this exception guard, PTO retransmission timers could
+   otherwise stall or violate the anti-amplification limit when handshake
+   packets are dropped.
+
+   Furthermore, retry-token address validation on a QUIC connection does not
+   prevent an attacker who temporarily controls or observes a shared network
+   address from replaying a NEW_TOKEN token within its validity window;
+   servers MUST bound NEW_TOKEN lifetime to narrow IP prefix and temporal
+   validity windows.
+
+19.2. Stream Commitment, Flow Control, and Fragmentation Limitations
+
+   Although flow control limits on a QUIC stream and QUIC connection bound
+   total outstanding byte offsets (Section 4.1), flow control credit alone
+   does not prevent memory exhaustion if a malicious peer sends sparse single-
+   byte STREAM frames at high offsets with unclosed gaps or floods zero-length
+   control frames. Consequently, a receiver on a QUIC connection MUST enforce
+   internal buffer-commitment and control-frame rate bounds and MAY terminate
+   the QUIC connection with FLOW_CONTROL_ERROR or INTERNAL_ERROR unless
+   reassembly gap overhead remains within receiver memory budgets.
+
+   Similarly, sequential ordered delivery on a QUIC stream (Section 2.2) is
+   guaranteed only while the QUIC connection remains open and neither peer
+   aborts the QUIC stream; ordered delivery on a QUIC stream does not hold
+   unless the QUIC stream completes FIN reception prior to RESET_STREAM,
+   idle timeout, or Stateless Reset termination.
+
+22. Normative References
+
+   [RFC2119] Bradner, S., "Key words for use in RFCs to Indicate Requirement
+             Levels", BCP 14, RFC 2119, DOI 10.17487/RFC2119, March 1997,
+             <https://www.rfc-editor.org/info/rfc2119>.
+
+   [RFC8174] Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC 2119 Key
+             Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174, May 2017,
+             <https://www.rfc-editor.org/info/rfc8174>.
+
+   [RFC9001] Thomson, M., Ed., and S. Turner, Ed., "Using TLS to Secure QUIC",
+             RFC 9001, DOI 10.17487/RFC9001, May 2021,
+             <https://www.rfc-editor.org/info/rfc9001>.
+
+   [RFC9002] Iyengar, J., Ed., and I. Swett, Ed., "QUIC Loss Detection and
+             Congestion Control", RFC 9002, DOI 10.17487/RFC9002, May 2021,
+             <https://www.rfc-editor.org/info/rfc9002>.
