@@ -24,8 +24,8 @@
       "wall_rating": "compartment_wall",
       "module_count": 8,
       "max_modules": 35,
-      "public_symbol_count": 39,
-      "breaker_count": 29,
+      "public_symbol_count": 40,
+      "breaker_count": 30,
       "topological_rank": 1,
       "redline_status": "existing"
     },
@@ -946,6 +946,22 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "augur/compiler::in:BoundedWindowConcurrency",
+      "room_id": "augur/compiler",
+      "symbol_name": "BoundedWindowConcurrency",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:BoundedWindowDeadlineSec",
+      "room_id": "augur/compiler",
+      "symbol_name": "BoundedWindowDeadlineSec",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "augur/compiler::in:BoundedWindowMaxRetries",
       "room_id": "augur/compiler",
       "symbol_name": "BoundedWindowMaxRetries",
@@ -1317,6 +1333,14 @@
       "pin_id": "augur/compiler::in:compile_document_windows",
       "room_id": "augur/compiler",
       "symbol_name": "compile_document_windows",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "augur/compiler::in:compute_window_extraction_deadline_sec",
+      "room_id": "augur/compiler",
+      "symbol_name": "compute_window_extraction_deadline_sec",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -3292,6 +3316,12 @@
       "guard_kind": "jezz_callable"
     },
     {
+      "breaker_id": "augur/compiler::cb:compute_window_extraction_deadline_sec",
+      "room_id": "augur/compiler",
+      "symbol_name": "compute_window_extraction_deadline_sec",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "augur/compiler::cb:contract_root_witnesses",
       "room_id": "augur/compiler",
       "symbol_name": "contract_root_witnesses",
@@ -4238,9 +4268,10 @@
         "derive_graph_edge_id",
         "derive_graph_node_id",
         "hydrate_document_graph",
-        "render_document_outline"
+        "render_document_outline",
+        "validate_edge_endpoints"
       ],
-      "call_count": 52,
+      "call_count": 53,
       "has_breaker_guard": true,
       "redline_status": "existing"
     },
@@ -4389,6 +4420,13 @@
       "room_id": "augur/compiler",
       "kind": "external_package",
       "target_name": "bedrock",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "augur/compiler=>riser:external_package:icontract",
+      "room_id": "augur/compiler",
+      "kind": "external_package",
+      "target_name": "icontract",
       "redline_status": "existing"
     },
     {
@@ -4625,5 +4663,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:65687de2eedb6df80f0f01b2546eff8072bf2483d181884ee3de489fb797ffa6"
+  "netlist_digest": "sha256:1fc0c27e8594942ec23f2b8e0601ee3092f29fecfd4bdefcadfd61a59f222151"
 }

@@ -2,10 +2,11 @@
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Final, Literal, Protocol, runtime_checkable
 
+import icontract
 from alloy.domain import UuidV5Str
 from bedrock.domain import Sha256HexStr
 from jezz.agents.providers import GuardedProviderModel
@@ -40,6 +41,7 @@ from augur.domain import (
     TemporalSubtypeLiteral,
     WireEdgeKind,
     clamp_agent_turn_timeout_sec,
+    validate_edge_endpoints,
 )
 from augur.kernel import (
     BoundedBlobBytes,
@@ -78,6 +80,16 @@ _IF_CLAUSE_RE: Final[re.Pattern[str]] = re.compile(
 _CI_BOUND_RE: Final[re.Pattern[str]] = re.compile(r"\((95%\s*CI:\s*[^)]{5,120})\)")
 _RFC2119_NEG_RE: Final[re.Pattern[str]] = re.compile(r"\b(?:MUST NOT|SHALL NOT)\b")
 _RFC2119_POS_RE: Final[re.Pattern[str]] = re.compile(r"\b(?:MUST|SHALL|REQUIRED)\b")
+_DISALLOWED_WINDOW_RELATION_KINDS: Final[frozenset[str]] = frozenset(
+    {"contains_section", "contains_item", "vetted_from"}
+)
+_ISO_CHECK_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
+    ("year", re.compile(r"^\d{4}$")),
+    ("month", re.compile(r"^\d{4}-\d{2}$")),
+    ("day", re.compile(r"^\d{4}-\d{2}-\d{2}$")),
+    ("utc_sec", re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")),
+    ("utc_ms", re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")),
+)
 
 _KNOWN_REFERENT_PATTERNS: Final[
     tuple[tuple[re.Pattern[str], str, ReferentSubtypeLiteral, tuple[str, ...]], ...]
@@ -204,9 +216,18 @@ _KNOWN_ACTOR_PATTERNS: Final[
 )
 
 _WINDOW_EXTRACTOR_INSTRUCTIONS: Final[str] = (
-    "Extract prose-stripped outline statements, events, actors, referents, temporals, scopes, "
-    "and directed relations strictly grounded in window_text. Every verbatim_anchor and non-null "
-    "verbatim_quote must appear verbatim in window_text without '...' or '…' ellipsis splicing."
+    "Extract concise, prose-stripped outline statements, events, actors, referents, temporals, "
+    "scopes, and directed relations strictly grounded in window_text:\n"
+    "1. Keep each verbatim_anchor to a short contiguous 2-8 word exact substring copied "
+    "character-for-character from a single line of window_text (avoid line-wrapped words with "
+    "trailing hyphens and never splice with '...' or '…').\n"
+    "2. Keep verbatim_quote null unless subtype is 'direct_quote' quoting explicit '\"...\"' text "
+    "appearing verbatim in window_text.\n"
+    "3. Synthesize at most 8-12 high-signal telegraphic statements per window to compress prose; "
+    "link actors, referents, temporals, scopes, and [cite_key]s via actor_keys, referent_keys, "
+    "temporal_keys, scope_keys, and cited_bib_keys.\n"
+    "4. Use relations only for valid ontology edges (e.g. 'part_of' between referent/actor/event, "
+    "or 'grounds'/'rebuts_claim'/'undercuts_warrant'/'undermines_premise' between statements)."
 )
 
 
@@ -386,6 +407,23 @@ class WindowExtractionPort(Protocol):
 
 
 type BoundedWindowMaxRetries = Annotated[int, Field(ge=0, le=3)]
+type BoundedWindowDeadlineSec = Annotated[int, Field(ge=5, le=1200)]
+
+
+@icontract.require(lambda agent_timeout_sec: 5 <= agent_timeout_sec <= 300)
+@icontract.require(lambda max_retries: 0 <= max_retries <= 3)
+@icontract.ensure(
+    lambda agent_timeout_sec, max_retries, result: (
+        result == agent_timeout_sec * (1 + max_retries) and 5 <= result <= 1200
+    )
+)
+@jezz_callable
+def compute_window_extraction_deadline_sec(
+    agent_timeout_sec: BoundedAgentTurnTimeoutSec,
+    max_retries: BoundedWindowMaxRetries,
+) -> BoundedWindowDeadlineSec:
+    """Scale per-turn ``agent_timeout_sec`` across ``1 + max_retries`` attempts (INV-043)."""
+    return agent_timeout_sec * (1 + max_retries)
 
 
 @dataclass
@@ -410,14 +448,76 @@ def _collect_keyed_draft_anchors(
     ]
 
 
+def _classify_draft_iso(token: str) -> str | None:
+    for fmt_name, pat in _ISO_CHECK_PATTERNS:
+        if pat.match(token) is not None:
+            return fmt_name
+    return None
+
+
+def _verify_draft_temporals(temporals: Sequence[DraftTemporalSpec]) -> None:
+    for tmp in temporals:
+        if tmp.iso_start is None or tmp.iso_end is None:
+            continue
+        s_fmt = _classify_draft_iso(tmp.iso_start)
+        e_fmt = _classify_draft_iso(tmp.iso_end)
+        if s_fmt is not None and s_fmt == e_fmt and tmp.iso_start > tmp.iso_end:
+            msg = (
+                f"Draft temporal '{tmp.key}' requires iso_start <= iso_end "
+                f"(got '{tmp.iso_start}' > '{tmp.iso_end}')."
+            )
+            raise ValueError(msg)
+
+
+def _index_unique_draft_keys(
+    anchors: Sequence[tuple[str, str, str]],
+) -> dict[str, str]:
+    kind_by_key: dict[str, str] = {}
+    for kind_label, item_key, _ in anchors:
+        prior = kind_by_key.get(item_key)
+        if prior is not None:
+            msg = (
+                f"Duplicate draft key '{item_key}' shared across '{prior}' and "
+                f"'{kind_label}'; every element key in a window must be unique."
+            )
+            raise ValueError(msg)
+        kind_by_key[item_key] = kind_label
+    return kind_by_key
+
+
+def _verify_draft_relations(
+    relations: Sequence[DraftRelationSpec],
+    kind_by_key: Mapping[str, str],
+) -> None:
+    for rel in relations:
+        kind_str = str(rel.edge_kind)
+        if kind_str in _DISALLOWED_WINDOW_RELATION_KINDS:
+            msg = f"Draft relation '{kind_str}' is reserved for spine/fact layers."
+            raise ValueError(msg)
+        src_kind = kind_by_key.get(rel.source_key)
+        dst_kind = kind_by_key.get(rel.target_key)
+        if src_kind is None or dst_kind is None:
+            msg = (
+                f"Draft relation '{kind_str}' references unknown element key "
+                f"('{rel.source_key}' -> '{rel.target_key}')."
+            )
+            raise ValueError(msg)
+        if rel.source_key == rel.target_key:
+            msg = f"Draft relation '{kind_str}' prohibits self-loop on '{rel.source_key}'."
+            raise ValueError(msg)
+        validate_edge_endpoints(rel.edge_kind, src_kind, dst_kind)
+
+
 @jezz_callable
 def verify_draft_anchors_and_quotes(
     draft: WindowExtractionDraft,
     window_bytes: BoundedBlobBytes,
 ) -> None:
-    """Verify every verbatim_anchor and verbatim_quote resolves inside ``window_bytes``."""
+    """Verify verbatim anchors, quotes, unique keys, temporal bounds, and relation endpoints."""
     canon_win = canonicalize_quote_text(window_bytes.decode("utf-8"))
-    for kind_label, item_key, anchor in _collect_keyed_draft_anchors(draft):
+    keyed_anchors = _collect_keyed_draft_anchors(draft)
+    kind_by_key = _index_unique_draft_keys(keyed_anchors)
+    for kind_label, item_key, anchor in keyed_anchors:
         try:
             _ = resolve_anchor_utf8_span(window_bytes, anchor)
         except ValueError as exc:
@@ -436,6 +536,8 @@ def verify_draft_anchors_and_quotes(
                     "(INV-GRAPH-002)."
                 )
                 raise ValueError(msg)
+    _verify_draft_temporals(draft.temporals)
+    _verify_draft_relations(draft.relations, kind_by_key)
 
 
 def _is_bib_reference_paragraph(para: str) -> bool:
@@ -921,6 +1023,24 @@ def _validate_window_attempt(
     return output
 
 
+def _format_window_timeout_error(
+    window: CompilerWindowInput,
+    byte_len: int,
+    deadline_sec: float,
+    retries_used: int,
+    max_retries: int,
+    cause: BaseException,
+) -> TimeoutError:
+    detail = str(cause).strip()
+    suffix = f": {detail}" if detail else ""
+    msg = (
+        f"PydanticAiWindowExtractor timed out after {deadline_sec:.1f}s on "
+        f"section '{window.section_breadcrumb}' (window={window.window_index}, "
+        f"bytes={byte_len}, retries={retries_used}/{max_retries}){suffix}"
+    )
+    return TimeoutError(msg)
+
+
 class PydanticAiWindowExtractor:
     """Live PydanticAI structured Pass 2 window extractor with bounded ModelRetry telemetry."""
 
@@ -955,9 +1075,12 @@ class PydanticAiWindowExtractor:
     @jezz_callable
     async def extract_window(self, window: CompilerWindowInput) -> WindowExtractionDraft:
         """Run structured PydanticAI extraction and validate verbatim anchors and quotes."""
+        if window.section_subtype == "bibliography":
+            return WindowExtractionDraft()
         win_bytes = window.window_text.encode("utf-8")
         tracker = _WindowRetryTracker()
         max_r = self._max_retries
+        deadline_sec = float(compute_window_extraction_deadline_sec(self._timeout_sec, max_r))
         agent: Agent[None, WindowExtractionDraft] = Agent(
             self._model,
             output_type=WindowExtractionDraft,
@@ -974,8 +1097,17 @@ class PydanticAiWindowExtractor:
 
         prompt = _format_window_llm_prompt(window)
         try:
-            async with asyncio.timeout(float(self._timeout_sec)):
+            async with asyncio.timeout(deadline_sec):
                 result = await agent.run(prompt)
+        except TimeoutError as exc:
+            raise _format_window_timeout_error(
+                window,
+                len(win_bytes),
+                deadline_sec,
+                tracker.delta_retries,
+                max_r,
+                exc,
+            ) from exc
         except UnexpectedModelBehavior as exc:
             if tracker.last_error is not None:
                 raise tracker.last_error from exc

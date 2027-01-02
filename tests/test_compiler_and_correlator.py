@@ -32,6 +32,7 @@ from augur.compiler import (
     WindowExtractionDraft,
     compile_and_persist_document,
     compile_document_windows,
+    compute_window_extraction_deadline_sec,
     contract_root_witnesses,
     correlate_corpus_graphs,
     link_document_graph,
@@ -523,3 +524,108 @@ async def test_pydantic_ai_window_extractor_recovers_via_model_retry_with_key_fe
             extractor=no_retry_extractor,
         )
     assert no_retry_extractor.retry_count == 0
+
+
+@given(
+    turn_sec=st.integers(min_value=5, max_value=300),
+    retries=st.integers(min_value=0, max_value=3),
+)
+def test_compute_window_extraction_deadline_sec_property(
+    turn_sec: int,
+    retries: int,
+) -> None:
+    """Multi-attempt window deadline scales single-turn timeout by (1 + max_retries)."""
+    deadline = compute_window_extraction_deadline_sec(turn_sec, retries)
+    assert deadline == turn_sec * (1 + retries)
+    assert 5 <= deadline <= 1200
+
+
+def _build_relation_retry_and_dedup_model(calls: list[int]) -> FunctionModel:
+    def _model_fn(_msgs: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        calls.append(1)
+        rel_list = (
+            [{"source_key": "stmt-1", "target_key": "ref-1", "edge_kind": "part_of"}]
+            if len(calls) == 1
+            else []
+        )
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={
+                        "actors": [
+                            {
+                                "key": "act-1",
+                                "subtype": "corporation",
+                                "canonical_name": "Acme Dynamics",
+                                "aliases": ["Acme", "Acme", "  "],
+                                "external_ids": ["corp:acme", "corp:acme"],
+                                "verbatim_anchor": "Acme Dynamics",
+                            }
+                        ],
+                        "referents": [
+                            {
+                                "key": "ref-1",
+                                "subtype": "software_or_protocol",
+                                "canonical_name": "Protocol V",
+                                "identifiers": ["proto:v", "proto:v"],
+                                "verbatim_anchor": "Protocol V",
+                            }
+                        ],
+                        "statements": [
+                            {
+                                "key": "stmt-1",
+                                "subtype": "empirical_assertion",
+                                "outline_clause": "Acme Dynamics verified Protocol V",
+                                "verbatim_anchor": "Acme Dynamics verified Protocol V",
+                                "actor_keys": ["act-1"],
+                                "referent_keys": ["ref-1"],
+                            }
+                        ],
+                        "relations": rel_list,
+                    },
+                )
+            ]
+        )
+
+    return FunctionModel(_model_fn)
+
+
+async def test_window_deadline_scaling_bibliography_skip_and_relation_retry(
+    tmp_path: Path,
+) -> None:
+    """Short-circuits bibliography, retries invalid relation kinds, and enriches TimeoutError."""
+    doc_text = (
+        "# Spec\n\n## Findings\n\nAcme Dynamics verified Protocol V [1].\n\n"
+        "## References\n\n[1] Normative Reference Entry, 2026.\n"
+    )
+    raw = doc_text.encode("utf-8")
+    sha = compute_sha256_hex(raw)
+    spine = segment_document_spine(raw, artifact_uri=f"cas://sha256/{sha}", doc_sha256=sha)
+    calls: list[int] = []
+    extractor = PydanticAiWindowExtractor(
+        model_spec="google:gemini-3.8-flash",
+        runtime_model=_build_relation_retry_and_dedup_model(calls),
+        agent_timeout_sec=5,
+        max_retries=2,
+    )
+    state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "rel_retry.db"))
+    batches = await compile_document_windows(spine, raw, state_store=state, extractor=extractor)
+    assert len(calls) == 2
+    assert extractor.retry_count == 1
+    compiled = link_document_graph(spine, batches, graph_namespace="rel_retry_ns")
+    assert any(isinstance(n, StatementNode) for n in compiled.nodes)
+
+    def _timeout_fn(_msgs: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        blank_detail = "   "
+        raise TimeoutError(blank_detail)
+
+    t_ext = PydanticAiWindowExtractor(
+        model_spec="google:gemini-3.8-flash",
+        runtime_model=FunctionModel(_timeout_fn),
+        agent_timeout_sec=5,
+        max_retries=2,
+    )
+    t_state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "timeout.db"))
+    with pytest.raises(TimeoutError, match=r"15\.0s.*Findings"):
+        await compile_document_windows(spine, raw, state_store=t_state, extractor=t_ext)

@@ -23,7 +23,11 @@ from pydantic import ConfigDict, Field, with_config
 
 from augur.compiler._extractors import WindowExtractionPort
 from augur.compiler.spine import DefinedTermEntry, DocumentSpine, segment_document_spine
-from augur.compiler.window_compiler import WindowCheckpointPayload, compile_document_windows
+from augur.compiler.window_compiler import (
+    BoundedWindowConcurrency,
+    WindowCheckpointPayload,
+    compile_document_windows,
+)
 from augur.domain import (
     ActorNode,
     CompiledDocumentGraph,
@@ -94,10 +98,11 @@ _COMPILE_OPTIONS_CFG: Final[ConfigDict] = ConfigDict(
 
 @with_config(_COMPILE_OPTIONS_CFG)
 class DocumentCompileOptions(TypedDict, total=False):
-    """Optional blocking index, extractor, artifact class, and title hint for compilation."""
+    """Optional blocking index, extractor, concurrency, class, and title hint."""
 
     blocking_index: GuardedBlockingIndex | None
     extractor: GuardedWindowExtractor | None
+    max_concurrency: BoundedWindowConcurrency
     artifact_class: WireArtifactSourceClass | None
     title_hint: ShortText
 
@@ -534,6 +539,7 @@ async def compile_and_persist_document(
     """Archive UTF-8 document, run 3-pass compiler, seal subgraph, and index vertices."""
     blocking_index = options.get("blocking_index")
     extractor = options.get("extractor")
+    max_concurrency = options.get("max_concurrency", 1)
     artifact_class = options.get("artifact_class")
     title_hint = options.get("title_hint", "Document Root")
 
@@ -550,6 +556,7 @@ async def compile_and_persist_document(
         content_bytes,
         state_store=state_store,
         extractor=extractor,
+        max_concurrency=max_concurrency,
     )
     compiled = link_document_graph(spine, batches, graph_namespace=graph_namespace)
     stored = dehydrate_document_graph(compiled)

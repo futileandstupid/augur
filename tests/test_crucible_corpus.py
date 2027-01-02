@@ -1,5 +1,6 @@
 """Hermetic 5-document crucible suite verifying compilation, checkpoint resume, and correlation."""
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -403,3 +404,60 @@ async def test_run_crucible_benchmark_llm_modes_and_error_guards(tmp_path: Path)
             state_store=state,
             corpus_graph=graph_store,
         )
+
+
+class _ConcurrencyTrackingExtractor:
+    """WindowExtractionPort double tracking peak concurrent in-flight window extractions."""
+
+    def __init__(self, inner: DeterministicRuleWindowExtractor) -> None:
+        self._inner = inner
+        self._in_flight: int = 0
+        self.peak_in_flight: int = 0
+
+    async def extract_window(self, window: CompilerWindowInput) -> WindowExtractionDraft:
+        self._in_flight += 1
+        self.peak_in_flight = max(self.peak_in_flight, self._in_flight)
+        try:
+            await asyncio.sleep(0.01)
+            return await self._inner.extract_window(window)
+        finally:
+            self._in_flight -= 1
+
+
+async def test_concurrent_window_compilation_preserves_canonical_subgraph_digest(
+    tmp_path: Path,
+) -> None:
+    """max_concurrency=4 executes windows in parallel and matches sequential SHA-256."""
+    raw = _load_crucible_bytes("doc02_rfc9000_quic.txt")
+    sha = compute_sha256_hex(raw)
+    spine = segment_document_spine(raw, artifact_uri=f"cas://sha256/{sha}", doc_sha256=sha)
+    base_ext = DeterministicRuleWindowExtractor()
+
+    seq_state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "seq_state.db"))
+    seq_batches = await compile_document_windows(
+        spine,
+        raw,
+        state_store=seq_state,
+        extractor=base_ext,
+        max_concurrency=1,
+    )
+    seq_graph = link_document_graph(spine, seq_batches, graph_namespace="conc_parity")
+    seq_digest = compute_sha256_hex(
+        serialize_canonical_subgraph(dehydrate_document_graph(seq_graph))
+    )
+
+    conc_tracker = _ConcurrencyTrackingExtractor(base_ext)
+    conc_state = LocalSqliteStateStore(ContainedPath.from_parts(tmp_path, "conc_state.db"))
+    conc_batches = await compile_document_windows(
+        spine,
+        raw,
+        state_store=conc_state,
+        extractor=conc_tracker,
+        max_concurrency=4,
+    )
+    assert 2 <= conc_tracker.peak_in_flight <= 4
+    conc_graph = link_document_graph(spine, conc_batches, graph_namespace="conc_parity")
+    conc_digest = compute_sha256_hex(
+        serialize_canonical_subgraph(dehydrate_document_graph(conc_graph))
+    )
+    assert conc_digest == seq_digest
